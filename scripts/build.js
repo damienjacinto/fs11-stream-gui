@@ -135,7 +135,10 @@ function zipDir(dir, outFile) {
   let offset = 0;
 
   for (const { relPath, absPath, isDir, isSymlink } of entries) {
-    const nameBuf = Buffer.from(relPath, "utf8");
+    // ZIP spec: directory entries MUST have a trailing "/" in their name,
+    // otherwise extractors (like NW.js's) treat them as files and fail.
+    const entryName = isDir ? `${relPath}/` : relPath;
+    const nameBuf = Buffer.from(entryName, "utf8");
     const header = Buffer.alloc(30);
     header.writeUInt32LE(0x04034b50, 0); // local file header signature
     header.writeUInt16LE(20, 4); // version needed
