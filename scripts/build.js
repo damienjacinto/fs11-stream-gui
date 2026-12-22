@@ -309,40 +309,56 @@ function updatePlist(appPath) {
 }
 
 function buildWin(nwRuntime, appDir, staging) {
-  // Windows runtime: nw.exe at the root of nwRuntime
+  // Windows runtime: nw.exe at the root of nwRuntime.
+  // IMPORTANT: nw.exe depends on the DLLs in the runtime folder
+  // (nw_elf.dll, chrome_elf.dll, ffmpeg.dll, ...), so the ENTIRE runtime
+  // must be distributed together — not just the exe.
   const nwExe = path.join(nwRuntime, "nw.exe");
   if (!fs.existsSync(nwExe)) {
     throw new Error(`Windows NW.js runtime not found at ${nwExe}`);
   }
 
-  const outExe = path.join(DIST, "FS11StreamGUI-win64.exe");
-  fs.copyFileSync(nwExe, outExe);
+  // Stage the whole runtime into a dist folder, renaming the exe
+  const winDir = path.join(DIST, "win64");
+  fs.rmSync(winDir, { recursive: true, force: true });
+  copyRecursive(nwRuntime, winDir);
+
+  // Rename nw.exe -> FS11StreamGUI.exe (NW.js looks for an exe next to app.nw)
+  const renamedExe = path.join(winDir, "FS11StreamGUI.exe");
+  fs.renameSync(path.join(winDir, "nw.exe"), renamedExe);
 
   // Package app.nw next to the exe (NW.js looks for app.nw in the same dir)
-  const appNw = path.join(DIST, "app.nw");
-  zipDir(appDir, appNw);
+  zipDir(appDir, path.join(winDir, "app.nw"));
 
-  console.log(`✓ Built Windows exe: ${outExe}`);
-  console.log(`  (distribute both FS11StreamGUI-win64.exe and app.nw together)`);
+  console.log(`✓ Built Windows runtime: ${winDir}`);
+  console.log(`  (distribute the whole ${path.basename(winDir)} folder)`);
 }
 
 function buildLinux(nwRuntime, appDir, staging) {
-  // Linux runtime: nw executable at the root of nwRuntime
+  // Linux runtime: nw executable at the root of nwRuntime.
+  // IMPORTANT: the nw binary depends on the shared libraries (.so files)
+  // in the runtime folder, so the ENTIRE runtime must be distributed
+  // together — not just the binary.
   const nwExe = path.join(nwRuntime, "nw");
   if (!fs.existsSync(nwExe)) {
     throw new Error(`Linux NW.js runtime not found at ${nwExe}`);
   }
 
-  const outExe = path.join(DIST, "FS11StreamGUI-linux-x64");
-  fs.copyFileSync(nwExe, outExe);
-  fs.chmodSync(outExe, 0o755);
+  // Stage the whole runtime into a dist folder, renaming the binary
+  const linuxDir = path.join(DIST, "linux-x64");
+  fs.rmSync(linuxDir, { recursive: true, force: true });
+  copyRecursive(nwRuntime, linuxDir);
 
-  // Package app.nw next to the exe
-  const appNw = path.join(DIST, "app.nw");
-  zipDir(appDir, appNw);
+  // Rename nw -> FS11StreamGUI (NW.js looks for an executable next to app.nw)
+  const renamedExe = path.join(linuxDir, "FS11StreamGUI");
+  fs.renameSync(path.join(linuxDir, "nw"), renamedExe);
+  fs.chmodSync(renamedExe, 0o755);
 
-  console.log(`✓ Built Linux executable: ${outExe}`);
-  console.log(`  (distribute both FS11StreamGUI-linux-x64 and app.nw together)`);
+  // Package app.nw next to the executable (NW.js looks for app.nw in the same dir)
+  zipDir(appDir, path.join(linuxDir, "app.nw"));
+
+  console.log(`✓ Built Linux runtime: ${linuxDir}`);
+  console.log(`  (distribute the whole ${path.basename(linuxDir)} folder)`);
 }
 
 // --- Package the build output into a distributable archive -------------------
@@ -362,31 +378,22 @@ function packageTarget(target) {
     zipDir(appBundle, out);
     console.log(`✓ Packaged macOS: ${out}`);
   } else if (target === "win") {
-    const exe = path.join(DIST, "FS11StreamGUI-win64.exe");
-    const appNw = path.join(DIST, "app.nw");
-    if (!fs.existsSync(exe) || !fs.existsSync(appNw)) {
-      throw new Error("Windows build output not found (run build first)");
+    // Zip the whole Windows runtime folder (exe + all DLLs + app.nw)
+    const winDir = path.join(DIST, "win64");
+    if (!fs.existsSync(winDir)) {
+      throw new Error("Windows runtime folder not found (run build first)");
     }
     const out = path.join(DIST, "FS11StreamGUI-win64.zip");
-    // Create a staging dir with both files, then zip it
-    const staging = fs.mkdtempSync(path.join(os.tmpdir(), "fs11-pkg-"));
-    fs.copyFileSync(exe, path.join(staging, "FS11StreamGUI-win64.exe"));
-    fs.copyFileSync(appNw, path.join(staging, "app.nw"));
-    zipDir(staging, out);
-    fs.rmSync(staging, { recursive: true, force: true });
+    zipDir(winDir, out);
     console.log(`✓ Packaged Windows: ${out}`);
   } else if (target === "linux") {
-    const exe = path.join(DIST, "FS11StreamGUI-linux-x64");
-    const appNw = path.join(DIST, "app.nw");
-    if (!fs.existsSync(exe) || !fs.existsSync(appNw)) {
-      throw new Error("Linux build output not found (run build first)");
+    // Zip the whole Linux runtime folder (binary + all .so files + app.nw)
+    const linuxDir = path.join(DIST, "linux-x64");
+    if (!fs.existsSync(linuxDir)) {
+      throw new Error("Linux runtime folder not found (run build first)");
     }
     const out = path.join(DIST, "FS11StreamGUI-linux-x64.zip");
-    const staging = fs.mkdtempSync(path.join(os.tmpdir(), "fs11-pkg-"));
-    fs.copyFileSync(exe, path.join(staging, "FS11StreamGUI-linux-x64"));
-    fs.copyFileSync(appNw, path.join(staging, "app.nw"));
-    zipDir(staging, out);
-    fs.rmSync(staging, { recursive: true, force: true });
+    zipDir(linuxDir, out);
     console.log(`✓ Packaged Linux: ${out}`);
   }
 }
