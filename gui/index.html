@@ -221,7 +221,9 @@
 
     const zlib = require("zlib");
 
-    function fetchHtml(url, redirectsLeft = 5) {
+    // Pass `form` (an object) to send a urlencoded POST instead of a GET.
+    function fetchHtml(url, { form = null, redirectsLeft = 5 } = {}) {
+      const body = form ? new URLSearchParams(form).toString() : null;
       return new Promise((resolve, reject) => {
         if (redirectsLeft <= 0) {
           log("ERROR", "Too many redirects");
@@ -229,13 +231,18 @@
         }
         setStatus(`Connexion à ${url}…`);
         log("DEBUG", `fetchHtml: ${url} (redirects left: ${redirectsLeft})`);
-        const req = https.get(url, {
+        const req = https.request(url, {
+          method: body === null ? "GET" : "POST",
           headers: {
             "User-Agent": UA,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7",
             "Accept-Encoding": "gzip, deflate",
             "Connection": "close",
+            ...(body === null ? {} : {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Content-Length": Buffer.byteLength(body),
+            }),
           },
           timeout: 15000,
         }, (res) => {
@@ -246,7 +253,7 @@
             const nextUrl = new URL(res.headers.location, url).href;
             log("DEBUG", `Redirect to: ${nextUrl}`);
             res.resume(); // discard body
-            return resolve(fetchHtml(nextUrl, redirectsLeft - 1));
+            return resolve(fetchHtml(nextUrl, { redirectsLeft: redirectsLeft - 1 }));
           }
           if (res.statusCode !== 200) {
             res.resume();
@@ -290,6 +297,7 @@
           log("ERROR", `Request error: ${err && err.stack ? err.stack : err}`);
           reject(err);
         });
+        req.end(body === null ? undefined : body);
       });
     }
 
@@ -319,6 +327,49 @@
           poster: m[3],
           url: `https://fs11.site/${id}`,
         });
+      }
+      return cards;
+    }
+
+    // Parse the HTML fragment returned by the site's live search endpoint.
+    // Films link to /NNN-slug.html; series carry a JSON list of seasons, which
+    // becomes one card per season.
+    function parseSearchResults(html) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const cards = [];
+      const seen = new Set();
+      const add = (link, title, poster) => {
+        const m = /^\/(\d+)-/.exec(link || "");
+        if (!m || seen.has(m[1])) return;
+        seen.add(m[1]);
+        cards.push({
+          id: m[1],
+          title: title.replace(/\s+/g, " ").trim(),
+          poster: /^https:\/\//.test(poster || "") ? poster : "",
+          url: `https://fs11.site/${m[1]}`,
+        });
+      };
+      for (const item of doc.querySelectorAll(".search-item")) {
+        const titleEl = item.querySelector(".search-title");
+        if (!titleEl) continue; // "no results" / "show more" rows
+        const title = titleEl.textContent;
+        const img = item.querySelector("img");
+        const poster = img ? img.getAttribute("src") : "";
+        if (item.dataset.seasons) {
+          let seasons = [];
+          try {
+            seasons = JSON.parse(item.dataset.seasons);
+          } catch (e) {
+            log("ERROR", `Bad seasons data for "${title}": ${e.message}`);
+          }
+          const name = title.replace(/\s*-\s*série\s*$/i, "");
+          for (const season of seasons) {
+            add(season.l, `${name} - Saison ${season.n}`, season.p || poster);
+          }
+        } else {
+          const link = /location\.href='([^']+)'/.exec(item.getAttribute("onclick") || "");
+          add(link && link[1], title, poster);
+        }
       }
       return cards;
     }
@@ -358,7 +409,12 @@
       gridEl.innerHTML = '<div class="loading"><div class="spinner"></div>Chargement…</div>';
     }
 
+    // Each load takes a new number; a response is dropped if a newer load has
+    // started meanwhile, so slow requests cannot overwrite newer results.
+    let currentLoad = 0;
+
     async function loadCategory(cat) {
+      const load = ++currentLoad;
       showLoading();
       setStatus("Chargement de la catégorie…");
       log("INFO", `loadCategory(${cat})`);
@@ -366,6 +422,7 @@
         const url = CATEGORIES[cat] || CATEGORIES["top-film"];
         log("INFO", `Fetching: ${url}`);
         const html = await fetchHtml(url);
+        if (load !== currentLoad) return;
         log("INFO", `Fetched ${html.length} bytes`);
         const cards = parseCards(html);
         log("INFO", `Parsed ${cards.length} cards`);
@@ -386,6 +443,7 @@
         renderCards(cards);
         setStatus(`${cards.length} élément(s) chargé(s).`, "success");
       } catch (err) {
+        if (load !== currentLoad) return;
         log("ERROR", `loadCategory failed: ${err && err.stack ? err.stack : err}`);
         setStatus("Erreur de chargement: " + err.message, "error");
         gridEl.innerHTML = '<div class="loading">Erreur de chargement.<br><small></small></div>';
@@ -418,17 +476,20 @@
       child.unref();
     }
 
+    let searchTimer;
+
     // Category navigation
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        clearTimeout(searchTimer);
         document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         loadCategory(btn.dataset.cat);
       });
     });
 
-    // Search: use fs11.site search page
-    let searchTimer;
+    // Search: use the site's live search endpoint. The old search page
+    // (index.php?do=search) now redirects to the home page.
     searchBox.addEventListener("input", () => {
       clearTimeout(searchTimer);
       const q = searchBox.value.trim();
@@ -440,19 +501,23 @@
     });
 
     async function doSearch(q) {
+      const load = ++currentLoad;
       showLoading();
       setStatus(`Recherche: ${q}…`);
       log("INFO", `doSearch(${q})`);
       try {
-        const url = `https://fs11.site/index.php?do=search&subaction=search&story=${encodeURIComponent(q)}`;
+        const url = "https://fs11.site/engine/ajax/search.php";
         log("INFO", `Fetching: ${url}`);
-        const html = await fetchHtml(url);
+        const html = await fetchHtml(url, { form: { query: q, page: 1 } });
+        if (load !== currentLoad) return;
         log("INFO", `Fetched ${html.length} bytes`);
-        const cards = parseCards(html);
+        const cards = parseSearchResults(html);
         log("INFO", `Parsed ${cards.length} cards`);
         renderCards(cards);
         setStatus(`${cards.length} résultat(s) pour "${q}".`, cards.length ? "success" : "error");
       } catch (err) {
+        if (load !== currentLoad) return;
+        gridEl.innerHTML = "";
         log("ERROR", `doSearch failed: ${err && err.stack ? err.stack : err}`);
         setStatus("Erreur de recherche: " + err.message, "error");
       }
