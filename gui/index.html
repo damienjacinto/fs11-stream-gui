@@ -132,6 +132,36 @@
     const https = require("https");
     const os = require("os");
     const path = require("path");
+    const fs = require("fs");
+
+    // --- Logging -----------------------------------------------------------
+    // Write a log file to the user's home dir so issues on any platform
+    // (especially Windows) can be diagnosed after the fact.
+    const LOG_FILE = path.join(os.homedir(), "fs11-gui.log");
+
+    function log(level, msg) {
+      const line = `[${new Date().toISOString()}] [${level}] ${msg}`;
+      try {
+        fs.appendFileSync(LOG_FILE, line + "\n");
+      } catch {
+        // ignore log write failures
+      }
+      // Also mirror to the dev console when available
+      if (typeof console !== "undefined") {
+        console.log(line);
+      }
+    }
+
+    log("INFO", `App starting | platform=${process.platform} arch=${process.arch} node=${process.versions.node} nw=${process.versions["nwjs"] || "?"}`);
+    log("INFO", `Log file: ${LOG_FILE}`);
+
+    // Global error handlers so crashes are captured in the log
+    process.on("uncaughtException", (err) => {
+      log("ERROR", `uncaughtException: ${err && err.stack ? err.stack : err}`);
+    });
+    process.on("unhandledRejection", (reason) => {
+      log("ERROR", `unhandledRejection: ${reason && reason.stack ? reason.stack : reason}`);
+    });
 
     const statusEl = document.getElementById("status");
     const gridEl = document.getElementById("grid");
@@ -141,7 +171,6 @@
     // plugin is bundled inside app.nw (next to this file); when running from
     // source it lives in the repo's plugins/ dir. Fall back to the user's
     // streamlink plugins dir if neither is found.
-    const fs = require("fs");
     const CANDIDATE_PLUGIN_DIRS = [
       path.join(__dirname, "plugins"),                    // bundled inside app.nw
       path.join(__dirname, "..", "plugins"),              // repo layout (source)
@@ -150,6 +179,11 @@
     const PLUGIN_DIR = CANDIDATE_PLUGIN_DIRS.find((dir) =>
       fs.existsSync(path.join(dir, "fs11.py")),
     ) || CANDIDATE_PLUGIN_DIRS[CANDIDATE_PLUGIN_DIRS.length - 1];
+
+    log("INFO", `Plugin dir resolved: ${PLUGIN_DIR}`);
+    for (const dir of CANDIDATE_PLUGIN_DIRS) {
+      log("DEBUG", `  candidate: ${dir} -> ${fs.existsSync(path.join(dir, "fs11.py")) ? "FOUND" : "missing"}`);
+    }
 
     const STREAMLINK = "streamlink";
     const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -171,9 +205,11 @@
     function fetchHtml(url, redirectsLeft = 5) {
       return new Promise((resolve, reject) => {
         if (redirectsLeft <= 0) {
+          log("ERROR", "Too many redirects");
           return reject(new Error("Too many redirects"));
         }
         setStatus(`Connexion à ${url}…`);
+        log("DEBUG", `fetchHtml: ${url} (redirects left: ${redirectsLeft})`);
         const req = https.get(url, {
           headers: {
             "User-Agent": UA,
@@ -185,14 +221,17 @@
           timeout: 15000,
         }, (res) => {
           setStatus(`Réponse HTTP ${res.statusCode}…`);
+          log("DEBUG", `Response: HTTP ${res.statusCode} for ${url}`);
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
             // Follow redirect (may be relative)
             const nextUrl = new URL(res.headers.location, url).href;
+            log("DEBUG", `Redirect to: ${nextUrl}`);
             res.resume(); // discard body
             return resolve(fetchHtml(nextUrl, redirectsLeft - 1));
           }
           if (res.statusCode !== 200) {
             res.resume();
+            log("ERROR", `HTTP ${res.statusCode} for ${url}`);
             return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
           }
           const chunks = [];
@@ -213,16 +252,25 @@
               }
             } catch (e) {
               // Fallback: try raw utf8 (maybe it wasn't compressed)
+              log("DEBUG", `Decompression failed (${e.message}), using raw utf8`);
               html = buf.toString("utf8");
             }
+            log("DEBUG", `Resolved ${html.length} bytes of HTML`);
             resolve(html);
           });
-          res.on("error", reject);
+          res.on("error", (err) => {
+            log("ERROR", `Response error: ${err && err.stack ? err.stack : err}`);
+            reject(err);
+          });
         });
         req.on("timeout", () => {
+          log("ERROR", `Timeout (15s) fetching ${url}`);
           req.destroy(new Error(`Timeout (15s) fetching ${url}`));
         });
-        req.on("error", reject);
+        req.on("error", (err) => {
+          log("ERROR", `Request error: ${err && err.stack ? err.stack : err}`);
+          reject(err);
+        });
       });
     }
 
@@ -274,10 +322,14 @@
     async function loadCategory(cat) {
       showLoading();
       setStatus("Chargement de la catégorie…");
+      log("INFO", `loadCategory(${cat})`);
       try {
         const url = CATEGORIES[cat] || CATEGORIES["top-film"];
+        log("INFO", `Fetching: ${url}`);
         const html = await fetchHtml(url);
+        log("INFO", `Fetched ${html.length} bytes`);
         const cards = parseCards(html);
+        log("INFO", `Parsed ${cards.length} cards`);
         if (cards.length === 0) {
           // Scraping returned no cards — the site layout may have changed
           // or we hit a bot-protection page. Show diagnostics.
@@ -295,6 +347,7 @@
         renderCards(cards);
         setStatus(`${cards.length} élément(s) chargé(s).`, "success");
       } catch (err) {
+        log("ERROR", `loadCategory failed: ${err && err.stack ? err.stack : err}`);
         setStatus("Erreur de chargement: " + err.message, "error");
         gridEl.innerHTML =
           '<div class="loading">Erreur de chargement.<br><small>' +
@@ -307,16 +360,20 @@
       // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
       // (via the fs11 plugin) and opens VLC.
       setStatus(`Lancement: ${card.title || card.id}…`, "success");
+      log("INFO", `launchStream: ${card.url} | plugin-dir=${PLUGIN_DIR}`);
       const args = [
         "--plugin-dir", PLUGIN_DIR,
         card.url,
         "best",
       ];
+      log("INFO", `Spawning: ${STREAMLINK} ${args.join(" ")}`);
       const child = spawn(STREAMLINK, args, { detached: true, stdio: "ignore" });
       child.on("error", (err) => {
+        log("ERROR", `streamlink spawn error: ${err && err.stack ? err.stack : err}`);
         setStatus("Erreur streamlink: " + err.message + " — vérifie que streamlink est installé.", "error");
       });
       child.on("exit", (code) => {
+        log("INFO", `streamlink exited with code ${code}`);
         if (code !== 0 && code !== null) {
           setStatus(`Streamlink terminé (code ${code}).`, "error");
         }
@@ -348,18 +405,24 @@
     async function doSearch(q) {
       showLoading();
       setStatus(`Recherche: ${q}…`);
+      log("INFO", `doSearch(${q})`);
       try {
         const url = `https://fs11.site/index.php?do=search&subaction=search&story=${encodeURIComponent(q)}`;
+        log("INFO", `Fetching: ${url}`);
         const html = await fetchHtml(url);
+        log("INFO", `Fetched ${html.length} bytes`);
         const cards = parseCards(html);
+        log("INFO", `Parsed ${cards.length} cards`);
         renderCards(cards);
         setStatus(`${cards.length} résultat(s) pour "${q}".`, cards.length ? "success" : "error");
       } catch (err) {
+        log("ERROR", `doSearch failed: ${err && err.stack ? err.stack : err}`);
         setStatus("Erreur de recherche: " + err.message, "error");
       }
     }
 
     // Initial load
+    log("INFO", "Initial load: top-film");
     loadCategory("top-film");
   </script>
 </body>
