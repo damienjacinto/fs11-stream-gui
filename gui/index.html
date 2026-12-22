@@ -104,6 +104,7 @@
       padding: 40px;
       color: #9bb;
     }
+    .loading.retry { cursor: pointer; color: #ff6b6b; }
     .spinner {
       border: 3px solid #0f3460;
       border-top: 3px solid #e94560;
@@ -213,6 +214,23 @@
       "sries-du-moment": "https://fs11.site/index.php?do=cat&category=sries-du-moment",
       "top-serie": "https://fs11.site/s-tv/",
     };
+
+    // Same slugs as CATEGORIES, in the paged form the site links to.
+    const CATEGORY_SLUGS = {
+      "top-film": "top-film",
+      "sries-du-moment": "sries-du-moment",
+      "top-serie": "s-tv",
+    };
+
+    function categoryPageUrl(cat, page) {
+      if (page === 1) return CATEGORIES[cat];
+      return `https://fs11.site/index.php?cstart=${page}&do=cat&category=${CATEGORY_SLUGS[cat]}`;
+    }
+
+    // Whether a listing page links to any page after `page`.
+    function hasLaterPage(html, page) {
+      return [...html.matchAll(/[?&;]cstart=(\d+)/g)].some((m) => Number(m[1]) > page);
+    }
 
     function setStatus(msg, type) {
       statusEl.textContent = msg;
@@ -376,10 +394,15 @@
 
     function renderCards(cards) {
       gridEl.innerHTML = "";
+      gridEl.scrollTop = 0;
       if (!cards.length) {
         gridEl.innerHTML = '<div class="loading">Aucun film trouvé.</div>';
         return;
       }
+      appendCards(cards);
+    }
+
+    function appendCards(cards) {
       for (const card of cards) {
         const el = document.createElement("div");
         el.className = "card";
@@ -413,13 +436,83 @@
     // started meanwhile, so slow requests cannot overwrite newer results.
     let currentLoad = 0;
 
+    // --- Infinite scroll ---------------------------------------------------
+    // The list on screen: `fetchPage(n)` resolves to { cards, hasMore } and
+    // `describe(count)` gives the status text. Null until page 1 is shown.
+    let list = null;
+    const SCROLL_MARGIN = 600; // px left below the view when the next page loads
+
+    function startList(firstPage, fetchPage, describe) {
+      list = {
+        fetchPage,
+        describe,
+        page: 1,
+        hasMore: firstPage.hasMore,
+        seen: new Set(firstPage.cards.map((card) => card.id)),
+        loading: false,
+        failed: false,
+      };
+      renderCards(firstPage.cards);
+      setStatus(describe(list.seen.size), firstPage.cards.length ? "success" : "error");
+      loadMoreIfNeeded(); // the first page may not fill a tall window
+    }
+
+    function loadMoreIfNeeded() {
+      if (!list || list.loading || list.failed || !list.hasMore) return;
+      const below = gridEl.scrollHeight - gridEl.scrollTop - gridEl.clientHeight;
+      if (below < SCROLL_MARGIN) loadMore();
+    }
+
+    async function loadMore() {
+      const current = list;
+      const page = current.page + 1;
+      current.loading = true;
+      current.failed = false;
+      const footer = document.createElement("div");
+      footer.className = "loading";
+      footer.innerHTML = '<div class="spinner"></div>Chargement…';
+      gridEl.appendChild(footer);
+      log("INFO", `loadMore: page ${page}`);
+      try {
+        const { cards, hasMore } = await current.fetchPage(page);
+        if (current !== list) return;
+        // Titles can move to the next page between two requests.
+        const fresh = cards.filter((card) => !current.seen.has(card.id));
+        fresh.forEach((card) => current.seen.add(card.id));
+        log("INFO", `Page ${page}: ${cards.length} cards, ${fresh.length} new, more=${hasMore}`);
+        footer.remove();
+        appendCards(fresh);
+        current.page = page;
+        current.hasMore = hasMore && cards.length > 0;
+        setStatus(current.describe(current.seen.size), "success");
+      } catch (err) {
+        if (current !== list) return;
+        log("ERROR", `loadMore failed: ${err && err.stack ? err.stack : err}`);
+        setStatus("Erreur de chargement: " + err.message, "error");
+        current.failed = true; // wait for a click instead of retrying in a loop
+        footer.className = "loading retry";
+        footer.textContent = "Erreur de chargement. Cliquer pour réessayer.";
+        footer.addEventListener("click", () => {
+          footer.remove();
+          loadMore();
+        }, { once: true });
+      } finally {
+        current.loading = false;
+      }
+      loadMoreIfNeeded();
+    }
+
+    gridEl.addEventListener("scroll", loadMoreIfNeeded);
+    window.addEventListener("resize", loadMoreIfNeeded);
+
     async function loadCategory(cat) {
       const load = ++currentLoad;
+      list = null;
       showLoading();
       setStatus("Chargement de la catégorie…");
       log("INFO", `loadCategory(${cat})`);
       try {
-        const url = CATEGORIES[cat] || CATEGORIES["top-film"];
+        const url = categoryPageUrl(cat, 1);
         log("INFO", `Fetching: ${url}`);
         const html = await fetchHtml(url);
         if (load !== currentLoad) return;
@@ -440,8 +533,14 @@
             "</small></div>";
           return;
         }
-        renderCards(cards);
-        setStatus(`${cards.length} élément(s) chargé(s).`, "success");
+        startList(
+          { cards, hasMore: hasLaterPage(html, 1) },
+          async (page) => {
+            const pageHtml = await fetchHtml(categoryPageUrl(cat, page));
+            return { cards: parseCards(pageHtml), hasMore: hasLaterPage(pageHtml, page) };
+          },
+          (count) => `${count} élément(s) chargé(s).`,
+        );
       } catch (err) {
         if (load !== currentLoad) return;
         log("ERROR", `loadCategory failed: ${err && err.stack ? err.stack : err}`);
@@ -502,19 +601,22 @@
 
     async function doSearch(q) {
       const load = ++currentLoad;
+      list = null;
       showLoading();
       setStatus(`Recherche: ${q}…`);
       log("INFO", `doSearch(${q})`);
       try {
         const url = "https://fs11.site/engine/ajax/search.php";
         log("INFO", `Fetching: ${url}`);
-        const html = await fetchHtml(url, { form: { query: q, page: 1 } });
+        const fetchPage = async (page) => {
+          const html = await fetchHtml(url, { form: { query: q, page } });
+          // The site ends a page with a "show more" row when another follows.
+          return { cards: parseSearchResults(html), hasMore: html.includes("search-more") };
+        };
+        const firstPage = await fetchPage(1);
         if (load !== currentLoad) return;
-        log("INFO", `Fetched ${html.length} bytes`);
-        const cards = parseSearchResults(html);
-        log("INFO", `Parsed ${cards.length} cards`);
-        renderCards(cards);
-        setStatus(`${cards.length} résultat(s) pour "${q}".`, cards.length ? "success" : "error");
+        log("INFO", `Parsed ${firstPage.cards.length} cards`);
+        startList(firstPage, fetchPage, (count) => `${count} résultat(s) pour "${q}".`);
       } catch (err) {
         if (load !== currentLoad) return;
         gridEl.innerHTML = "";
