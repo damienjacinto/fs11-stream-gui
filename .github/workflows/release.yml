@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: macos
+            artifact: FS11StreamGUI-macOS
+            package_path: dist/FS11StreamGUI-macOS.zip
+          - os: windows-latest
+            target: win
+            artifact: FS11StreamGUI-win64
+            package_path: dist/FS11StreamGUI-win64.zip
+          - os: ubuntu-latest
+            target: linux
+            artifact: FS11StreamGUI-linux-x64
+            package_path: dist/FS11StreamGUI-linux-x64.tar.gz
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build (${{ matrix.target }})
+        run: node scripts/build.js --target ${{ matrix.target }}
+
+      - name: Package macOS .app into zip
+        if: matrix.target == 'macos'
+        run: |
+          cd dist
+          zip -qry "FS11StreamGUI-macOS.zip" "FS11StreamGUI-macOS.app"
+
+      - name: Package Windows exe + app.nw into zip
+        if: matrix.target == 'win'
+        run: |
+          cd dist
+          zip -qry "FS11StreamGUI-win64.zip" "FS11StreamGUI-win64.exe" "app.nw"
+        shell: bash
+
+      - name: Package Linux exe + app.nw into tar.gz
+        if: matrix.target == 'linux'
+        run: |
+          cd dist
+          tar -czf "FS11StreamGUI-linux-x64.tar.gz" "FS11StreamGUI-linux-x64" "app.nw"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.package_path }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: List artifacts
+        run: ls -R dist/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
