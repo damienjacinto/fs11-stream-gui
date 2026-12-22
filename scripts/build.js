@@ -203,8 +203,8 @@ function updatePlist(appPath) {
 }
 
 function buildWin(nwRuntime, appDir, staging) {
-  // Windows runtime: nwjs.exe at the root of nwRuntime
-  const nwExe = path.join(nwRuntime, "nwjs.exe");
+  // Windows runtime: nw.exe at the root of nwRuntime
+  const nwExe = path.join(nwRuntime, "nw.exe");
   if (!fs.existsSync(nwExe)) {
     throw new Error(`Windows NW.js runtime not found at ${nwExe}`);
   }
@@ -221,8 +221,8 @@ function buildWin(nwRuntime, appDir, staging) {
 }
 
 function buildLinux(nwRuntime, appDir, staging) {
-  // Linux runtime: nwjs executable at the root of nwRuntime
-  const nwExe = path.join(nwRuntime, "nwjs");
+  // Linux runtime: nw executable at the root of nwRuntime
+  const nwExe = path.join(nwRuntime, "nw");
   if (!fs.existsSync(nwExe)) {
     throw new Error(`Linux NW.js runtime not found at ${nwExe}`);
   }
