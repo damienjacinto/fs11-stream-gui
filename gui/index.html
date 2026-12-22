@@ -16,41 +16,41 @@
     }
     header {
       background: #16213e;
-      padding: 12px 20px;
+      padding: 0.75rem 1.25rem;
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 0.75rem;
       border-bottom: 1px solid #0f3460;
       flex-shrink: 0;
     }
-    header h1 { font-size: 18px; color: #e94560; white-space: nowrap; }
+    header h1 { font-size: 1.125rem; color: #e94560; white-space: nowrap; }
     .nav-btn {
-      padding: 6px 14px;
-      border-radius: 6px;
+      padding: 0.375rem 0.875rem;
+      border-radius: 0.375rem;
       border: 1px solid #0f3460;
       background: #1a1a2e;
       color: #eee;
       cursor: pointer;
-      font-size: 13px;
+      font-size: 0.8125rem;
     }
     .nav-btn:hover { background: #0f3460; }
     .nav-btn.active { background: #e94560; border-color: #e94560; }
     #search-box {
       flex: 1;
-      padding: 8px 12px;
-      border-radius: 6px;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.375rem;
       border: 1px solid #0f3460;
       background: #1a1a2e;
       color: #eee;
-      font-size: 14px;
-      min-width: 120px;
+      font-size: 0.875rem;
+      min-width: 7.5rem;
     }
     #status {
-      padding: 6px 20px;
+      padding: 0.375rem 1.25rem;
       background: #0f3460;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: #9bb;
-      min-height: 28px;
+      min-height: 1.75rem;
       flex-shrink: 0;
     }
     #status.error { color: #ff6b6b; }
@@ -58,38 +58,42 @@
     #grid {
       flex: 1;
       overflow-y: auto;
-      padding: 16px;
+      padding: 1rem;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+      gap: 1rem;
       align-content: start;
       grid-auto-rows: max-content; /* keep rows from shrinking and clipping titles */
     }
     .card {
       background: #16213e;
-      border-radius: 8px;
+      border-radius: 0.5rem;
       overflow: hidden;
       cursor: pointer;
       transition: transform 0.15s, box-shadow 0.15s;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      text-align: left;
       border: 1px solid #0f3460;
       display: flex;
       flex-direction: column;
     }
     .card:hover {
       transform: translateY(-3px);
-      box-shadow: 0 6px 16px rgba(233, 69, 96, 0.3);
+      box-shadow: 0 0.375rem 1rem rgba(233, 69, 96, 0.3);
       border-color: #e94560;
     }
     .card img {
       width: 100%;
-      height: 240px;
+      height: 15rem;
       object-fit: cover;
       background: #0f3460;
       display: block;
     }
-    .card .info { padding: 8px 10px; }
+    .card .info { padding: 0.5rem 0.625rem; }
     .card .title {
-      font-size: 13px;
+      font-size: 0.8125rem;
       font-weight: 600;
       line-height: 1.3;
       display: -webkit-box;
@@ -97,22 +101,22 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
-    .card .meta { font-size: 11px; color: #9bb; margin-top: 4px; }
+    .card .meta { font-size: 0.6875rem; color: #9bb; margin-top: 0.25rem; }
     .loading {
       grid-column: 1 / -1;
       text-align: center;
-      padding: 40px;
+      padding: 2.5rem;
       color: #9bb;
     }
-    .loading.retry { cursor: pointer; color: #ff6b6b; }
+    .retry { color: #ff6b6b; }
     .spinner {
       border: 3px solid #0f3460;
       border-top: 3px solid #e94560;
       border-radius: 50%;
-      width: 32px;
-      height: 32px;
+      width: 2rem;
+      height: 2rem;
       animation: spin 0.8s linear infinite;
-      margin: 0 auto 12px;
+      margin: 0 auto 0.75rem;
     }
     /* Episode picker: covers the grid, leaving header and status visible */
     #picker {
@@ -122,38 +126,58 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 1.25rem;
     }
     #picker[hidden] { display: none; }
     #picker .panel {
       background: #16213e;
       border: 1px solid #0f3460;
-      border-radius: 8px;
+      border-radius: 0.5rem;
       width: 100%;
-      max-width: 560px;
+      max-width: 35rem;
       max-height: 100%;
       display: flex;
       flex-direction: column;
-      padding: 16px;
-      gap: 12px;
+      padding: 1rem;
+      gap: 0.75rem;
     }
-    #picker .top { display: flex; align-items: center; gap: 12px; }
-    #picker h2 { font-size: 16px; flex: 1; }
-    #picker .versions { display: flex; gap: 8px; }
-    #picker .episodes { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-    #picker .episode { text-align: left; padding: 10px 14px; flex-shrink: 0; }
+    #picker .top { display: flex; align-items: center; gap: 0.75rem; }
+    #picker h2 { font-size: 1rem; flex: 1; }
+    #picker .versions { display: flex; gap: 0.5rem; }
+    #picker .episodes { overflow-y: auto; display: flex; flex-direction: column; gap: 0.375rem; }
+    #picker .episode { text-align: left; padding: 0.625rem 0.875rem; flex-shrink: 0; }
+    /* Keyboard / remote focus: must be obvious from across a room */
+    :focus { outline: none; }
+    :focus-visible { outline: 0.1875rem solid #fff; outline-offset: 0.125rem; }
+    .card:focus-visible {
+      transform: scale(1.05);
+      box-shadow: 0 0 1.25rem rgba(233, 69, 96, 0.8);
+      z-index: 1;
+    }
+    .card, .retry { scroll-margin: 1.5rem; }
+    #picker .episodes { padding: 0.375rem; } /* room for the focus outline */
+
+    /* TV mode: larger, with a margin for TVs that crop the screen edges */
+    html.tv { font-size: clamp(18px, min(1.25vw, 2.2vh), 60px); }
+    html.tv body { padding: 2.5vh 2.5vw; }
+    html.tv #status { font-size: 1rem; }
+    html.tv .card .title { font-size: 1rem; }
+    html.tv .card .meta { display: none; }
+    html.tv .nav-btn, html.tv #search-box { font-size: 1.125rem; }
+    html.tv #picker .panel { max-width: 45rem; }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
   <header>
     <h1>FS11 Stream</h1>
-    <button class="nav-btn active" data-cat="top-film">Films</button>
-    <button class="nav-btn" data-cat="sries-du-moment">Séries</button>
-    <button class="nav-btn" data-cat="top-serie">Top Séries</button>
-    <input id="search-box" type="text" placeholder="Rechercher un film...">
+    <button class="nav-btn cat-btn active" data-cat="top-film">Films</button>
+    <button class="nav-btn cat-btn" data-cat="sries-du-moment">Séries</button>
+    <button class="nav-btn cat-btn" data-cat="top-serie">Top Séries</button>
+    <input id="search-box" type="text" placeholder="Rechercher un film ou une série...">
+    <button id="tv-btn" class="nav-btn" aria-pressed="false">Mode TV</button>
   </header>
-  <div id="status">Chargement…</div>
+  <div id="status" role="status">Chargement…</div>
   <div id="grid"></div>
   <div id="picker" hidden></div>
 
@@ -439,7 +463,7 @@
 
     function appendCards(cards) {
       for (const card of cards) {
-        const el = document.createElement("div");
+        const el = document.createElement("button");
         el.className = "card";
         // Scraped values are untrusted and this page has Node access, so build
         // the card with DOM APIs instead of innerHTML.
@@ -475,7 +499,6 @@
     // The list on screen: `fetchPage(n)` resolves to { cards, hasMore } and
     // `describe(count)` gives the status text. Null until page 1 is shown.
     let list = null;
-    const SCROLL_MARGIN = 600; // px left below the view when the next page loads
 
     function startList(firstPage, fetchPage, describe) {
       list = {
@@ -488,6 +511,8 @@
         failed: false,
       };
       renderCards(firstPage.cards);
+      if (focusResults && document.activeElement === searchBox) focusGrid();
+      focusResults = false;
       setStatus(describe(list.seen.size), firstPage.cards.length ? "success" : "error");
       loadMoreIfNeeded(); // the first page may not fill a tall window
     }
@@ -495,7 +520,8 @@
     function loadMoreIfNeeded() {
       if (!list || list.loading || list.failed || !list.hasMore) return;
       const below = gridEl.scrollHeight - gridEl.scrollTop - gridEl.clientHeight;
-      if (below < SCROLL_MARGIN) loadMore();
+      // Load a screen ahead (more on small windows)
+      if (below < Math.max(600, gridEl.clientHeight)) loadMore();
     }
 
     async function loadMore() {
@@ -525,12 +551,16 @@
         log("ERROR", `loadMore failed: ${err && err.stack ? err.stack : err}`);
         setStatus("Erreur de chargement: " + err.message, "error");
         current.failed = true; // wait for a click instead of retrying in a loop
-        footer.className = "loading retry";
-        footer.textContent = "Erreur de chargement. Cliquer pour réessayer.";
-        footer.addEventListener("click", () => {
+        const retry = document.createElement("button");
+        retry.className = "nav-btn retry";
+        retry.textContent = "Erreur de chargement. Réessayer";
+        retry.addEventListener("click", () => {
+          const focused = document.activeElement === retry;
           footer.remove();
+          if (focused) focusEl([...gridEl.querySelectorAll(".card")].pop());
           loadMore();
         }, { once: true });
+        footer.replaceChildren(retry);
       } finally {
         current.loading = false;
       }
@@ -593,10 +623,16 @@
     const VERSION_LABELS = { vf: "VF", vostfr: "VOSTFR" };
     let pickerLoad = 0; // like currentLoad: drops answers for a closed picker
 
+    let pickerOpener = null; // gets the focus back when the picker closes
+
     function closePicker() {
       pickerLoad++;
+      const hadFocus = pickerEl.contains(document.activeElement);
       pickerEl.hidden = true;
       pickerEl.textContent = "";
+      gridEl.inert = false;
+      if (hadFocus) focusEl(pickerOpener);
+      pickerOpener = null;
     }
 
     // Returns [{ version, episodes: [{ number, title }] }], keeping only
@@ -620,6 +656,7 @@
     async function openPicker(card) {
       closePicker();
       const load = pickerLoad;
+      pickerOpener = document.activeElement;
       const make = (tag, className, text = "") => {
         const el = document.createElement(tag);
         el.className = className;
@@ -636,6 +673,8 @@
       pickerEl.appendChild(panel);
       pickerEl.style.top = `${gridEl.offsetTop}px`;
       pickerEl.hidden = false;
+      gridEl.inert = true;
+      close.focus();
       log("INFO", `openPicker: ${card.url}`);
 
       let versions;
@@ -675,14 +714,144 @@
       }
       body.replaceWith(tabs, episodesEl);
       show(versions[0], tabs.firstChild);
+      if (document.activeElement === close) focusEl(episodesEl.firstChild);
     }
 
     pickerEl.addEventListener("click", (e) => {
       if (e.target === pickerEl) closePicker();
     });
+
+    // --- Keyboard / remote navigation --------------------------------------
+    // Arrows move the focus, Enter (OK) activates it and Escape or Backspace
+    // (Back) goes back. TV remotes send these same keys.
+    const headerEl = document.querySelector("header");
+    const BACK_KEYS = new Set(["Escape", "Backspace", "GoBack", "BrowserBack"]);
+    let lastCard = null; // where the grid is re-entered from the header
+    let focusResults = false; // Enter in the search box: go to the results
+
+    function focusEl(el) {
+      if (!el || !el.isConnected) return false;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return true;
+    }
+
+    function focusGrid() {
+      return focusEl(lastCard) || focusEl(gridEl.querySelector("button"));
+    }
+
+    function focusHeader() {
+      return focusEl(headerEl.querySelector(".cat-btn.active"));
+    }
+
+    // Column kept while moving up and down, so that passing a short row does
+    // not shift it. Only valid while `el` still has the focus.
+    let column = { el: null, x: 0 };
+
+    // The nearest button or field of `area` in one direction from `from`.
+    function findNext(area, from, key) {
+      const a = from.getBoundingClientRect();
+      const vertical = key === "ArrowUp" || key === "ArrowDown";
+      const x = column.el === from ? column.x : a.left + a.width / 2;
+      let best = null;
+      let bestGap = Infinity;
+      let bestShift = Infinity;
+      for (const el of area.querySelectorAll("button, input")) {
+        if (el === from) continue;
+        const b = el.getBoundingClientRect();
+        const gap = {
+          ArrowUp: a.top - b.bottom,
+          ArrowDown: b.top - a.bottom,
+          ArrowLeft: a.left - b.right,
+          ArrowRight: b.left - a.right,
+        }[key];
+        // The focused card is slightly enlarged, hence the tolerance
+        if (gap < -a.height / 4) continue;
+        // Left and right stay on the same row
+        if (!vertical && (b.bottom <= a.top || b.top >= a.bottom)) continue;
+        const shift = vertical
+          ? Math.abs(x - b.left - b.width / 2)
+          : Math.abs(a.top + a.height / 2 - b.top - b.height / 2);
+        const sameLine = Math.abs(gap - bestGap) < 8;
+        if (sameLine ? shift < bestShift : gap < bestGap) {
+          best = el;
+          bestGap = gap;
+          bestShift = shift;
+        }
+      }
+      if (vertical && best) {
+        // Enter the version tabs on the selected one
+        const tabs = best.closest(".versions");
+        if (tabs) best = tabs.querySelector(".active");
+        else column = { el: best, x };
+      }
+      return best;
+    }
+
+    function moveFocus(key) {
+      const from = document.activeElement;
+      if (!pickerEl.hidden) {
+        if (pickerEl.contains(from)) return focusEl(findNext(pickerEl, from, key));
+        return focusEl(pickerEl.querySelector(".episode, button"));
+      }
+      if (gridEl.contains(from) && from !== gridEl) {
+        return focusEl(findNext(gridEl, from, key)) || (key === "ArrowUp" && focusHeader());
+      }
+      if (headerEl.contains(from)) {
+        return key === "ArrowDown" ? focusGrid() : focusEl(findNext(headerEl, from, key));
+      }
+      return focusGrid() || focusHeader(); // nothing focused yet
+    }
+
+    gridEl.addEventListener("focusin", (e) => { lastCard = e.target; });
+
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !pickerEl.hidden) closePicker();
+      if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      const typing = e.target === searchBox;
+      if (e.key.startsWith("Arrow")) {
+        if (typing && searchBox.value && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          // Leave the box only once the cursor is at its edge
+          const edge = e.key === "ArrowLeft" ? 0 : searchBox.value.length;
+          if (searchBox.selectionStart !== edge || searchBox.selectionEnd !== edge) return;
+        }
+        e.preventDefault();
+        moveFocus(e.key);
+      } else if (e.key === "Enter") {
+        if (e.repeat) {
+          e.preventDefault(); // holding OK must not start a video twice
+        } else if (typing && searchBox.value.trim().length >= 2) {
+          clearTimeout(searchTimer);
+          focusResults = true;
+          doSearch(searchBox.value.trim());
+        }
+      } else if (BACK_KEYS.has(e.key) && !(typing && e.key === "Backspace")) {
+        e.preventDefault();
+        if (!pickerEl.hidden) closePicker();
+        else focusHeader();
+      }
     });
+
+    // --- TV mode -----------------------------------------------------------
+    const tvBtn = document.getElementById("tv-btn");
+
+    function setTvMode(on) {
+      document.documentElement.classList.toggle("tv", on);
+      tvBtn.classList.toggle("active", on);
+      tvBtn.setAttribute("aria-pressed", String(on));
+      localStorage.setItem("tvMode", on ? "1" : "");
+      const win = nw.Window.get();
+      if (on) win.enterFullscreen();
+      else win.leaveFullscreen();
+      log("INFO", `TV mode: ${on}`);
+      loadMoreIfNeeded();
+    }
+
+    function isTvMode() {
+      return document.documentElement.classList.contains("tv");
+    }
+
+    tvBtn.addEventListener("click", () => setTvMode(!isTvMode()));
+    if (localStorage.getItem("tvMode")) setTvMode(true);
 
     // `episode` is { version, number } for series, omitted for films.
     function launchStream(card, episode) {
@@ -693,6 +862,7 @@
       log("INFO", `launchStream: ${card.url} | plugin-dir=${PLUGIN_DIR}`);
       const args = [
         "--plugin-dir", PLUGIN_DIR,
+        ...(isTvMode() ? ["--player-args=--fullscreen"] : []),
         ...(episode ? ["--fs11-version", episode.version, "--fs11-episode", String(episode.number)] : []),
         card.url,
         "best",
@@ -715,11 +885,12 @@
     let searchTimer;
 
     // Category navigation
-    document.querySelectorAll(".nav-btn").forEach((btn) => {
+    document.querySelectorAll(".cat-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         clearTimeout(searchTimer);
-        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".cat-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
+        searchBox.value = "";
         loadCategory(btn.dataset.cat);
       });
     });
@@ -728,6 +899,7 @@
     // (index.php?do=search) now redirects to the home page.
     searchBox.addEventListener("input", () => {
       clearTimeout(searchTimer);
+      focusResults = false;
       const q = searchBox.value.trim();
       if (q.length < 2) {
         loadCategory("top-film");
