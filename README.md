@@ -103,7 +103,8 @@ Streamlink opens the stream and launches VLC automatically.
 
 | Option | Values | Description |
 |--------|--------|-------------|
-| `--fs11-version` | `default`, `vostfr`, `vff`, `vfq` | Audio/version variant (default: `default`) |
+| `--fs11-version` | films: `default`, `vostfr`, `vff`, `vfq`; series: `default`, `vf`, `vostfr`, `vo` | Audio/version variant (default: `default`) |
+| `--fs11-episode` | episode number | Episode to play, for series (default: first available) |
 | `--fs11-provider` | `auto`, `vidzy`, `uqload`, `dood`, `voe`, `filmoon` | Force a specific embed provider (default: `auto`) |
 
 Example — watch the VOSTFR (subtitled) version:
@@ -112,6 +113,14 @@ Example — watch the VOSTFR (subtitled) version:
 streamlink --plugin-dir ~/.streamlink/plugins \
   --fs11-version vostfr \
   "https://fs11.site/15141140-klara-et-le-soleil.html" best
+```
+
+Example — watch episode 3 of a series season in VOSTFR:
+
+```bash
+streamlink --plugin-dir ~/.streamlink/plugins \
+  --fs11-version vostfr --fs11-episode 3 \
+  "https://fs11.site/15141697" best
 ```
 
 ### Using a different player
@@ -156,7 +165,8 @@ npx nw gui/
 
 - **Categories**: Films, Séries, Top Séries
 - **Search**: type to search fs11.site
-- **Click a poster** → `streamlink --plugin-dir <plugins> https://fs11.site/<id> best` → VLC opens
+- **Click a film** → `streamlink --plugin-dir <plugins> https://fs11.site/<id> best` → VLC opens
+- **Click a series** → pick a version (VF/VOSTFR) and an episode → VLC opens
 
 > The GUI relies on the **Vidzy-based Streamlink plugin** for playback, which is the
 > reliable path. The anti-bot protected providers (uqload/dood/voe/filmoon) are not
