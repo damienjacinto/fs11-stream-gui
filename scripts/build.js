@@ -145,7 +145,7 @@ function zipDir(dir, outFile) {
     header.writeUInt16LE(0, 6); // flags
     header.writeUInt16LE(isDir || isSymlink ? 0 : 8, 8); // compression: store (0) or deflate (8)
     header.writeUInt16LE(0, 10); // mod time
-    header.writeUInt16LE(0, 12); // mod date
+    header.writeUInt16LE(0x0021, 12); // mod date: 1980-01-01 (0 is not a valid DOS date)
     // CRC, compressed size, uncompressed size are set per-file below
     header.writeUInt16LE(nameBuf.length, 26); // name length
     header.writeUInt16LE(0, 28); // extra length
@@ -185,7 +185,7 @@ function zipDir(dir, outFile) {
     cdHeader.writeUInt16LE(0, 8); // flags
     cdHeader.writeUInt16LE(isDir || isSymlink ? 0 : 8, 10); // compression
     cdHeader.writeUInt16LE(0, 12); // mod time
-    cdHeader.writeUInt16LE(0, 14); // mod date
+    cdHeader.writeUInt16LE(0x0021, 14); // mod date: 1980-01-01
     cdHeader.writeUInt32LE(crc, 16);
     cdHeader.writeUInt32LE(data.length, 20);
     cdHeader.writeUInt32LE(uncompressedSize, 24);
