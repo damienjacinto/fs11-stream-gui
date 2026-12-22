@@ -163,6 +163,16 @@
       log("ERROR", `unhandledRejection: ${reason && reason.stack ? reason.stack : reason}`);
     });
 
+    // Errors thrown in the page itself never reach process.on(...), so they
+    // must be captured on window as well.
+    window.addEventListener("error", (e) => {
+      if (!e.message) return;
+      log("ERROR", `window error: ${e.error && e.error.stack ? e.error.stack : e.message} (line ${e.lineno})`);
+    });
+    window.addEventListener("unhandledrejection", (e) => {
+      log("ERROR", `window unhandledrejection: ${e.reason && e.reason.stack ? e.reason.stack : e.reason}`);
+    });
+
     log("DEBUG", "Getting DOM elements...");
     const statusEl = document.getElementById("status");
     const gridEl = document.getElementById("grid");
@@ -174,10 +184,13 @@
     // source it lives in the repo's plugins/ dir. Fall back to the user's
     // streamlink plugins dir if neither is found.
     log("DEBUG", "Resolving plugin directory...");
-    log("DEBUG", `__dirname = ${__dirname}`);
+    // __dirname is not defined in NW.js page scripts. NW.js sets the working
+    // directory to the app root (the extracted package.nw when packaged).
+    const APP_DIR = process.cwd();
+    log("DEBUG", `APP_DIR = ${APP_DIR}`);
     const CANDIDATE_PLUGIN_DIRS = [
-      path.join(__dirname, "plugins"),                    // bundled inside app.nw
-      path.join(__dirname, "..", "plugins"),              // repo layout (source)
+      path.join(APP_DIR, "plugins"),                    // bundled inside app.nw
+      path.join(APP_DIR, "..", "plugins"),              // repo layout (source)
       path.join(os.homedir(), ".streamlink", "plugins"),  // user-installed
     ];
     log("DEBUG", `Candidate dirs: ${CANDIDATE_PLUGIN_DIRS.join(", ")}`);
@@ -279,6 +292,15 @@
       });
     }
 
+    // Decode HTML entities (&#039; etc.) to plain text. A DOMParser document is
+    // inert: it runs no scripts or event handlers and loads no images.
+    function decodeEntities(text) {
+      const doc = new DOMParser().parseFromString("", "text/html");
+      const el = doc.createElement("textarea");
+      el.innerHTML = text;
+      return el.value;
+    }
+
     // Parse movie cards: poster links with /index.php?newsid=NNN and TMDB posters
     function parseCards(html) {
       const cards = [];
@@ -292,7 +314,7 @@
         seen.add(id);
         cards.push({
           id,
-          title: (m[2] || "").replace(/\s+/g, " ").trim(),
+          title: decodeEntities(m[2] || "").replace(/\s+/g, " ").trim(),
           poster: m[3],
           url: `https://fs11.site/${id}`,
         });
@@ -309,12 +331,23 @@
       for (const card of cards) {
         const el = document.createElement("div");
         el.className = "card";
-        el.innerHTML = `
-          <img src="${card.poster}" alt="" loading="lazy" onerror="this.style.display='none'">
-          <div class="info">
-            <div class="title">${card.title || "Sans titre"}</div>
-            <div class="meta">#${card.id}</div>
-          </div>`;
+        // Scraped values are untrusted and this page has Node access, so build
+        // the card with DOM APIs instead of innerHTML.
+        const img = document.createElement("img");
+        img.alt = "";
+        img.loading = "lazy";
+        img.addEventListener("error", () => { img.style.display = "none"; });
+        img.src = card.poster;
+        const title = document.createElement("div");
+        title.className = "title";
+        title.textContent = card.title || "Sans titre";
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = `#${card.id}`;
+        const info = document.createElement("div");
+        info.className = "info";
+        info.append(title, meta);
+        el.append(img, info);
         el.addEventListener("click", () => launchStream(card));
         gridEl.appendChild(el);
       }
@@ -354,10 +387,8 @@
       } catch (err) {
         log("ERROR", `loadCategory failed: ${err && err.stack ? err.stack : err}`);
         setStatus("Erreur de chargement: " + err.message, "error");
-        gridEl.innerHTML =
-          '<div class="loading">Erreur de chargement.<br><small>' +
-          err.message +
-          "</small></div>";
+        gridEl.innerHTML = '<div class="loading">Erreur de chargement.<br><small></small></div>';
+        gridEl.querySelector("small").textContent = err.message;
       }
     }
 
