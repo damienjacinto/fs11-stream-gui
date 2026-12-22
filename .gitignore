@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Python virtual environment
+.venv/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# NW.js build artifacts
+build/
+dist/
+*.nw
+
+# OS / editor
+.DS_Store
+*.swp
+*~
+
+# Logs
+*.log
+npm-debug.log*
+
+# Env
+.env
+.env.local

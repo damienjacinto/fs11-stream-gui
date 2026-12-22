@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>FS11 Stream GUI</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      background: #16213e;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid #0f3460;
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 18px; color: #e94560; white-space: nowrap; }
+    .nav-btn {
+      padding: 6px 14px;
+      border-radius: 6px;
+      border: 1px solid #0f3460;
+      background: #1a1a2e;
+      color: #eee;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .nav-btn:hover { background: #0f3460; }
+    .nav-btn.active { background: #e94560; border-color: #e94560; }
+    #search-box {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #0f3460;
+      background: #1a1a2e;
+      color: #eee;
+      font-size: 14px;
+      min-width: 120px;
+    }
+    #status {
+      padding: 6px 20px;
+      background: #0f3460;
+      font-size: 12px;
+      color: #9bb;
+      min-height: 28px;
+      flex-shrink: 0;
+    }
+    #status.error { color: #ff6b6b; }
+    #status.success { color: #51cf66; }
+    #grid {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 16px;
+      align-content: start;
+    }
+    .card {
+      background: #16213e;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+      border: 1px solid #0f3460;
+      display: flex;
+      flex-direction: column;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 16px rgba(233, 69, 96, 0.3);
+      border-color: #e94560;
+    }
+    .card img {
+      width: 100%;
+      height: 240px;
+      object-fit: cover;
+      background: #0f3460;
+      display: block;
+    }
+    .card .info { padding: 8px 10px; }
+    .card .title {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card .meta { font-size: 11px; color: #9bb; margin-top: 4px; }
+    .loading {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 40px;
+      color: #9bb;
+    }
+    .spinner {
+      border: 3px solid #0f3460;
+      border-top: 3px solid #e94560;
+      border-radius: 50%;
+      width: 32px;
+      height: 32px;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>FS11 Stream</h1>
+    <button class="nav-btn active" data-cat="top-film">Films</button>
+    <button class="nav-btn" data-cat="sries-du-moment">Séries</button>
+    <button class="nav-btn" data-cat="top-serie">Top Séries</button>
+    <input id="search-box" type="text" placeholder="Rechercher un film...">
+  </header>
+  <div id="status">Chargement…</div>
+  <div id="grid"></div>
+
+  <script>
+    "use strict";
+    const { spawn } = require("child_process");
+    const https = require("https");
+    const os = require("os");
+    const path = require("path");
+
+    const statusEl = document.getElementById("status");
+    const gridEl = document.getElementById("grid");
+    const searchBox = document.getElementById("search-box");
+
+    // Resolve the fs11 plugin directory: prefer the one bundled next to this
+    // app (../plugins), fall back to the user's streamlink plugins dir.
+    const APP_ROOT = path.join(__dirname, "..");
+    const BUNDLED_PLUGIN_DIR = path.join(APP_ROOT, "plugins");
+    const USER_PLUGIN_DIR = path.join(os.homedir(), ".streamlink", "plugins");
+    const PLUGIN_DIR = require("fs").existsSync(path.join(BUNDLED_PLUGIN_DIR, "fs11.py"))
+      ? BUNDLED_PLUGIN_DIR
+      : USER_PLUGIN_DIR;
+
+    const STREAMLINK = "streamlink";
+    const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    // Category -> fs11.site listing URL
+    const CATEGORIES = {
+      "top-film": "https://fs11.site/index.php?do=cat&category=top-film",
+      "sries-du-moment": "https://fs11.site/index.php?do=cat&category=sries-du-moment",
+      "top-serie": "https://fs11.site/s-tv/",
+    };
+
+    function setStatus(msg, type) {
+      statusEl.textContent = msg;
+      statusEl.className = type || "";
+    }
+
+    function fetchHtml(url) {
+      return new Promise((resolve, reject) => {
+        https.get(url, { headers: { "User-Agent": UA } }, (res) => {
+          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            return resolve(fetchHtml(res.headers.location));
+          }
+          let data = "";
+          res.on("data", (c) => (data += c));
+          res.on("end", () => resolve(data));
+        }).on("error", reject);
+      });
+    }
+
+    // Parse movie cards: poster links with /index.php?newsid=NNN and TMDB posters
+    function parseCards(html) {
+      const cards = [];
+      const seen = new Set();
+      // Match: <a class="short-poster ..." href="/index.php?newsid=NNN" alt="Title"> ... <img src="TMDB_URL" ...>
+      const re = /<a[^>]*class="[^"]*short-poster[^"]*"[^>]*href="\/index\.php\?newsid=(\d+)"[^>]*alt="([^"]*)"[^>]*>[\s\S]*?<img[^>]*src="(https:\/\/image\.tmdb\.org[^"]*)"/g;
+      let m;
+      while ((m = re.exec(html)) !== null) {
+        const id = m[1];
+        if (seen.has(id)) continue;
+        seen.add(id);
+        cards.push({
+          id,
+          title: (m[2] || "").replace(/\s+/g, " ").trim(),
+          poster: m[3],
+          url: `https://fs11.site/${id}`,
+        });
+      }
+      return cards;
+    }
+
+    function renderCards(cards) {
+      gridEl.innerHTML = "";
+      if (!cards.length) {
+        gridEl.innerHTML = '<div class="loading">Aucun film trouvé.</div>';
+        return;
+      }
+      for (const card of cards) {
+        const el = document.createElement("div");
+        el.className = "card";
+        el.innerHTML = `
+          <img src="${card.poster}" alt="" loading="lazy" onerror="this.style.display='none'">
+          <div class="info">
+            <div class="title">${card.title || "Sans titre"}</div>
+            <div class="meta">#${card.id}</div>
+          </div>`;
+        el.addEventListener("click", () => launchStream(card));
+        gridEl.appendChild(el);
+      }
+    }
+
+    function showLoading() {
+      gridEl.innerHTML = '<div class="loading"><div class="spinner"></div>Chargement…</div>';
+    }
+
+    async function loadCategory(cat) {
+      showLoading();
+      setStatus("Chargement de la catégorie…");
+      try {
+        const url = CATEGORIES[cat] || CATEGORIES["top-film"];
+        const html = await fetchHtml(url);
+        const cards = parseCards(html);
+        renderCards(cards);
+        setStatus(`${cards.length} élément(s) chargé(s).`, "success");
+      } catch (err) {
+        setStatus("Erreur de chargement: " + err.message, "error");
+        gridEl.innerHTML = '<div class="loading">Erreur de chargement.</div>';
+      }
+    }
+
+    function launchStream(card) {
+      // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
+      // (via the fs11 plugin) and opens VLC.
+      setStatus(`Lancement: ${card.title || card.id}…`, "success");
+      const args = [
+        "--plugin-dir", PLUGIN_DIR,
+        card.url,
+        "best",
+      ];
+      const child = spawn(STREAMLINK, args, { detached: true, stdio: "ignore" });
+      child.on("error", (err) => {
+        setStatus("Erreur streamlink: " + err.message + " — vérifie que streamlink est installé.", "error");
+      });
+      child.on("exit", (code) => {
+        if (code !== 0 && code !== null) {
+          setStatus(`Streamlink terminé (code ${code}).`, "error");
+        }
+      });
+      child.unref();
+    }
+
+    // Category navigation
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        loadCategory(btn.dataset.cat);
+      });
+    });
+
+    // Search: use fs11.site search page
+    let searchTimer;
+    searchBox.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      const q = searchBox.value.trim();
+      if (q.length < 2) {
+        loadCategory("top-film");
+        return;
+      }
+      searchTimer = setTimeout(() => doSearch(q), 500);
+    });
+
+    async function doSearch(q) {
+      showLoading();
+      setStatus(`Recherche: ${q}…`);
+      try {
+        const url = `https://fs11.site/index.php?do=search&subaction=search&story=${encodeURIComponent(q)}`;
+        const html = await fetchHtml(url);
+        const cards = parseCards(html);
+        renderCards(cards);
+        setStatus(`${cards.length} résultat(s) pour "${q}".`, cards.length ? "success" : "error");
+      } catch (err) {
+        setStatus("Erreur de recherche: " + err.message, "error");
+      }
+    }
+
+    // Initial load
+    loadCategory("top-film");
+  </script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+"""
+Streamlink plugin for fs11.site (French Stream).
+
+fs11.site is a French movie/TV-series site. Its movie pages load players
+through a JSON API:
+
+    GET https://fs11.site/engine/ajax/film_api.php?id=<NEWSID>
+
+which returns embed URLs per provider (vidzy, uqload, dood, voe, filmoon)
+and per version (default / vostfr / vff / vfq).
+
+The **Vidzy** embeds are plain, accessible pages containing the signed HLS
+master playlist directly:
+
+    var SRC="https://u14.vidzy.org/hls/<ID>/master.m3u8?s=<TOK>&e=<EXP>";
+
+The master playlist and every rendition/segment are *signed*: they require
+the ``?s=<TOK>&e=<EXP>`` query params, otherwise the CDN returns 403.
+Streamlink's built-in HLS reader drops those params when resolving relative
+URIs, so this plugin installs a custom M3U8 parser / HLS stream that
+re-applies the signing params to every URL it produces.
+
+Install (Streamlink 8.x does not auto-load ~/.streamlink/plugins):
+    mkdir -p ~/.streamlink/plugins
+    cp plugins/fs11.py ~/.streamlink/plugins/fs11.py
+
+Usage:
+    streamlink --plugin-dir <dir> "https://fs11.site/15141140-x.html" best
+    streamlink --plugin-dir <dir> "https://fs11.site/15141140" best   # bare newsid
+
+Plugin options:
+    --fs11-version   default|vostfr|vff|vfq   (audio/version variant)
+    --fs11-provider  auto|vidzy|uqload|dood|voe|filmoon
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import ClassVar
+from urllib.parse import parse_qsl, urlparse
+
+from streamlink.exceptions import NoStreamsError, StreamError
+from streamlink.plugin import Plugin, PluginError, pluginargument, pluginmatcher
+from streamlink.stream.hls import (
+    HLSStream,
+    HLSStreamWorker,
+    HLSStreamWriter,
+    M3U8Parser,
+)
+from streamlink.utils.url import update_qsd
+
+
+# Query params that carry the CDN signature (token + expiry)
+SIGN_PARAMS = ("s", "e")
+
+
+@pluginmatcher(
+    re.compile(
+        r"https?://(?:\w+\.)?fs11\.site/"
+        r"(?:(?P<id>\d+)-[^/]+\.html"  # full slug page: 15141140-klara-et-le-soleil.html
+        r"|index\.php\?newsid=(?P<id2>\d+)"  # newsid link: index.php?newsid=15141140
+        r"|(?P<id3>\d+))"  # bare newsid: 15141140
+        r"(?:[/?&].*)?$",
+    ),
+)
+@pluginargument(
+    "version",
+    metavar="VERSION",
+    default="default",
+    help="Player version to use: default, vostfr, vff (VFQ), vfq (VFF).",
+)
+@pluginargument(
+    "provider",
+    metavar="PROVIDER",
+    default="auto",
+    help="Embed provider: auto, vidzy, uqload, dood, voe, filmoon.",
+)
+class Fs11(Plugin):
+    """fs11.site movie page: resolve the Vidzy HLS stream via film_api.php."""
+
+    API_URL = "https://fs11.site/engine/ajax/film_api.php"
+
+    # Provider preference order for "auto" (vidzy works without a browser;
+    # uqload/dood/voe/filmoon are anti-bot protected)
+    PROVIDER_ORDER: ClassVar[list[str]] = ["vidzy", "uqload", "dood", "voe", "filmoon"]
+
+    # Vidzy embed page: var SRC="https:\/\/...\/master.m3u8?s=TOK&e=EXP";
+    VIDZY_SRC_RE = re.compile(
+        r"""SRC\s*=\s*"(https?:\\/\\/[^"]+?master\.m3u8[^"]*)"|\bSRC\s*=\s*"(https?://[^"]+?master\.m3u8[^"]*)\"""",
+        re.IGNORECASE,
+    )
+
+    def _get_streams(self):
+        # The matcher captures the newsid under one of several group names
+        # depending on the URL form (slug page, newsid link, or bare id).
+        newsid = (
+            self.match["id"]
+            or self.match["id2"]
+            or self.match["id3"]
+        )
+        version = (self.options.get("version") or "default").lower()
+        provider_pref = (self.options.get("provider") or "auto").lower()
+
+        # 1. Fetch the player API
+        try:
+            res = self.session.http.get(
+                self.API_URL,
+                params={"id": newsid},
+                headers={
+                    "Referer": self.url,
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+                exception=PluginError,
+            )
+            data = json.loads(res.text)
+        except Exception as err:  # noqa: BLE001
+            raise PluginError(f"Failed to fetch film_api.php: {err}") from err
+
+        players = data.get("players") or {}
+        if not players:
+            raise PluginError("No players found in film_api.php response")
+
+        self.logger.debug(f"Players available: {list(players.keys())}")
+
+        # 2. Order providers by preference
+        if provider_pref == "auto":
+            order = [p for p in self.PROVIDER_ORDER if p in players]
+            order += [p for p in players if p not in order]
+        elif provider_pref in players:
+            order = [provider_pref]
+        else:
+            self.logger.warning(f"Provider {provider_pref!r} not available; using auto")
+            order = [p for p in self.PROVIDER_ORDER if p in players]
+
+        # 3. Try each provider until one yields a stream
+        for provider in order:
+            entries = players[provider] or {}
+            embed_url = entries.get(version) or entries.get("default")
+            if not embed_url:
+                continue
+
+            self.logger.info(f"Trying {provider} ({version}): {embed_url}")
+            try:
+                streams = self._resolve_provider(provider, embed_url)
+            except Exception as err:  # noqa: BLE001
+                self.logger.error(f"{provider} failed: {err}")
+                continue
+            if streams:
+                self.logger.info(f"Resolved streams via {provider}: {list(streams.keys())}")
+                return streams
+
+        self.logger.error("No playable stream found on any provider")
+        return None
+
+    def _resolve_provider(self, provider: str, embed_url: str):
+        """Resolve a provider embed URL to a Streamlink stream."""
+        if provider == "vidzy":
+            return self._resolve_vidzy(embed_url)
+
+        # Other providers (uqload/dood/voe/filmoon) are anti-bot protected:
+        # the m3u8 only loads in a genuine browser session. Return None so
+        # the auto fallback keeps trying vidzy.
+        self.logger.debug(f"Skipping {provider} (anti-bot protected)")
+        return None
+
+    def _resolve_vidzy(self, embed_url: str):
+        """Extract the signed HLS master playlist from a Vidzy embed page."""
+        res = self.session.http.get(
+            embed_url,
+            headers={"Referer": "https://fs11.site/"},
+            exception=PluginError,
+        )
+        html = res.text
+
+        m = self.VIDZY_SRC_RE.search(html)
+        if not m:
+            self.logger.debug("No SRC= master.m3u8 found in Vidzy embed")
+            return None
+
+        # The URL is JSON-escaped inside the page (https:\/\/...)
+        src = (m.group(1) or m.group(2) or "").replace("\\/", "/")
+        self.logger.info(f"Vidzy HLS master: {src}")
+
+        # Hand the signed master playlist to a signing-aware HLS stream.
+        # The custom parser re-applies ?s=..&e=.. to every rendition,
+        # segment and key URL so the CDN doesn't return 403.
+        try:
+            return VidzyHLSStream.parse_variant_playlist(self.session, src)
+        except NoStreamsError:
+            self.logger.debug("Variant parse failed")
+            return None
+
+
+class VidzyM3U8Parser(M3U8Parser):
+    """M3U8 parser that re-applies the master playlist's signing params.
+
+    The master playlist URL carries ``?s=<TOK>&e=<EXP>``. Streamlink's stock
+    parser resolves relative URIs with ``urljoin()``, which drops the query
+    string, so every rendition/segment/key ends up unsigned -> 403. This
+    subclass captures the signing params from the base URI and re-appends
+    them to every resolved URI.
+    """
+
+    _sign_params: dict[str, str] = {}
+
+    def __init__(self, base_uri=None):
+        super().__init__(base_uri)
+        # Capture the signing params from the master playlist URL
+        if base_uri:
+            query = dict(parse_qsl(urlparse(base_uri).query))
+            self._sign_params = {k: v for k, v in query.items() if k in SIGN_PARAMS}
+
+    def uri(self, uri: str) -> str:
+        resolved = super().uri(uri)
+        if self._sign_params and resolved and "://" in resolved:
+            # Only sign http(s) URLs that don't already carry the params
+            if not any(f"{k}=" in resolved for k in SIGN_PARAMS):
+                resolved = update_qsd(resolved, self._sign_params)
+        return resolved
+
+
+class VidzyHLSStreamWorker(HLSStreamWorker):
+    """Worker that signs the playlist URL before fetching it."""
+
+    def _fetch_playlist(self):
+        # Ensure the playlist URL itself is signed
+        url = self.stream.url
+        if getattr(self.stream, "_sign_params", None) and "://" in url:
+            if not any(f"{k}=" in url for k in SIGN_PARAMS):
+                url = update_qsd(url, self.stream._sign_params)
+
+        res = self.session.http.get(
+            url,
+            exception=StreamError,
+            retries=self.reload_attempts,
+            **self.reader.request_params,
+        )
+        res.encoding = "utf-8"
+        return res
+
+
+class VidzyHLSStreamWriter(HLSStreamWriter):
+    """Writer that signs segment / key / map URIs before fetching."""
+
+    def _fetch(self, url: str, **request_params):
+        if getattr(self.stream, "_sign_params", None) and "://" in url:
+            if not any(f"{k}=" in url for k in SIGN_PARAMS):
+                url = update_qsd(url, self.stream._sign_params)
+        return super()._fetch(url, **request_params)
+
+
+class VidzyHLSStream(HLSStream):
+    """HLS stream for signed (vidzy) playlists.
+
+    Uses a custom parser/worker/writer that re-apply the master playlist's
+    ``?s=..&e=..`` signing params to every URL, preventing 403s from the CDN.
+    """
+
+    __parser__ = VidzyM3U8Parser
+
+    def __init__(self, session, url, **kwargs):
+        super().__init__(session, url, **kwargs)
+        query = dict(parse_qsl(urlparse(url).query))
+        self._sign_params = {k: v for k, v in query.items() if k in SIGN_PARAMS}
+
+    def open(self):
+        from streamlink.stream.hls import HLSStreamReader
+
+        class _Reader(HLSStreamReader):
+            __worker__ = VidzyHLSStreamWorker
+            __writer__ = VidzyHLSStreamWriter
+
+        reader = _Reader(self, name=self.name)
+        reader.open()
+        return reader
+
+
+__plugin__ = Fs11
