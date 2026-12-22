@@ -326,12 +326,14 @@ function buildWin(nwRuntime, appDir, staging) {
   fs.rmSync(winDir, { recursive: true, force: true });
   copyRecursive(nwRuntime, winDir);
 
-  // Rename nw.exe -> FS11StreamGUI.exe (NW.js looks for an exe next to app.nw)
+  // Rename nw.exe -> FS11StreamGUI.exe
   const renamedExe = path.join(winDir, "FS11StreamGUI.exe");
   fs.renameSync(path.join(winDir, "nw.exe"), renamedExe);
 
-  // Package app.nw next to the exe (NW.js looks for app.nw in the same dir)
-  zipDir(appDir, path.join(winDir, "app.nw"));
+  // Package the app as package.nw next to the exe.
+  // NOTE: on Windows/Linux NW.js looks for "package.nw" (NOT "app.nw",
+  // which is only used inside the macOS .app bundle).
+  zipDir(appDir, path.join(winDir, "package.nw"));
 
   console.log(`✓ Built Windows runtime: ${winDir}`);
   console.log(`  (distribute the whole ${path.basename(winDir)} folder)`);
@@ -352,13 +354,15 @@ function buildLinux(nwRuntime, appDir, staging) {
   fs.rmSync(linuxDir, { recursive: true, force: true });
   copyRecursive(nwRuntime, linuxDir);
 
-  // Rename nw -> FS11StreamGUI (NW.js looks for an executable next to app.nw)
+  // Rename nw -> FS11StreamGUI
   const renamedExe = path.join(linuxDir, "FS11StreamGUI");
   fs.renameSync(path.join(linuxDir, "nw"), renamedExe);
   fs.chmodSync(renamedExe, 0o755);
 
-  // Package app.nw next to the executable (NW.js looks for app.nw in the same dir)
-  zipDir(appDir, path.join(linuxDir, "app.nw"));
+  // Package the app as package.nw next to the executable.
+  // NOTE: on Windows/Linux NW.js looks for "package.nw" (NOT "app.nw",
+  // which is only used inside the macOS .app bundle).
+  zipDir(appDir, path.join(linuxDir, "package.nw"));
 
   console.log(`✓ Built Linux runtime: ${linuxDir}`);
   console.log(`  (distribute the whole ${path.basename(linuxDir)} folder)`);
