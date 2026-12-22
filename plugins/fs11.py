@@ -9,6 +9,13 @@ through a JSON API:
 which returns embed URLs per provider (vidzy, uqload, dood, voe, filmoon)
 and per version (default / vostfr / vff / vfq).
 
+Series pages (one per season) have no players there. Their episodes come from:
+
+    GET https://fs11.site/ep-data.php?id=<NEWSID>
+
+which returns embed URLs per version (vf / vostfr / vo), episode number and
+provider.
+
 The **Vidzy** embeds are plain, accessible pages containing the signed HLS
 master playlist directly:
 
@@ -28,8 +35,11 @@ Usage:
     streamlink --plugin-dir <dir> "https://fs11.site/15141140-x.html" best
     streamlink --plugin-dir <dir> "https://fs11.site/15141140" best   # bare newsid
 
+    streamlink --plugin-dir <dir> --fs11-episode 3 "https://fs11.site/15141697" best
+
 Plugin options:
-    --fs11-version   default|vostfr|vff|vfq   (audio/version variant)
+    --fs11-version   films: default|vostfr|vff|vfq, series: default|vf|vostfr|vo
+    --fs11-episode   episode number, for series (default: first available)
     --fs11-provider  auto|vidzy|uqload|dood|voe|filmoon
 """
 
@@ -68,7 +78,13 @@ SIGN_PARAMS = ("s", "e")
     "version",
     metavar="VERSION",
     default="default",
-    help="Player version to use: default, vostfr, vff (VFQ), vfq (VFF).",
+    help="Player version to use. Films: default, vostfr, vff (VFQ), vfq (VFF). Series: default, vf, vostfr, vo.",
+)
+@pluginargument(
+    "episode",
+    type=int,
+    metavar="NUMBER",
+    help="Episode number to play, for series. Default: the first available episode.",
 )
 @pluginargument(
     "provider",
@@ -77,9 +93,13 @@ SIGN_PARAMS = ("s", "e")
     help="Embed provider: auto, vidzy, uqload, dood, voe, filmoon.",
 )
 class Fs11(Plugin):
-    """fs11.site movie page: resolve the Vidzy HLS stream via film_api.php."""
+    """fs11.site film or series page: resolve the Vidzy HLS stream."""
 
     API_URL = "https://fs11.site/engine/ajax/film_api.php"
+    EPISODES_URL = "https://fs11.site/ep-data.php"
+
+    # Series version preference order for "default"
+    SERIES_VERSIONS: ClassVar[list[str]] = ["vf", "vostfr", "vo"]
 
     # Provider preference order for "auto" (vidzy works without a browser;
     # uqload/dood/voe/filmoon are anti-bot protected)
@@ -102,24 +122,12 @@ class Fs11(Plugin):
         version = (self.options.get("version") or "default").lower()
         provider_pref = (self.options.get("provider") or "auto").lower()
 
-        # 1. Fetch the player API
-        try:
-            res = self.session.http.get(
-                self.API_URL,
-                params={"id": newsid},
-                headers={
-                    "Referer": self.url,
-                    "X-Requested-With": "XMLHttpRequest",
-                },
-                exception=PluginError,
-            )
-            data = json.loads(res.text)
-        except Exception as err:  # noqa: BLE001
-            raise PluginError(f"Failed to fetch film_api.php: {err}") from err
-
-        players = data.get("players") or {}
+        # 1. Fetch the player API; series have no players there
+        players = self._fetch_json(self.API_URL, newsid).get("players") or {}
         if not players:
-            raise PluginError("No players found in film_api.php response")
+            players = self._get_episode_players(newsid, version)
+        elif self.options.get("episode") is not None:
+            self.logger.warning("Ignoring --fs11-episode: this title is a film")
 
         self.logger.debug(f"Players available: {list(players.keys())}")
 
@@ -152,6 +160,52 @@ class Fs11(Plugin):
 
         self.logger.error("No playable stream found on any provider")
         return None
+
+    def _fetch_json(self, url: str, newsid: str) -> dict:
+        name = url.rsplit("/", 1)[-1]
+        try:
+            res = self.session.http.get(
+                url,
+                params={"id": newsid},
+                headers={
+                    "Referer": self.url,
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+                exception=PluginError,
+            )
+            data = json.loads(res.text)
+        except Exception as err:  # noqa: BLE001
+            raise PluginError(f"Failed to fetch {name}: {err}") from err
+        # PHP encodes an empty object as []
+        return data if isinstance(data, dict) else {}
+
+    def _get_episode_players(self, newsid: str, version: str) -> dict:
+        """Return one episode's players, in the same shape as film_api.php."""
+        data = self._fetch_json(self.EPISODES_URL, newsid)
+        available = {v: data[v] for v in self.SERIES_VERSIONS if data.get(v)}
+        if not available:
+            raise PluginError("No players found: this title has no film or episode links yet")
+
+        if version == "default":
+            versions = list(available)
+        elif version in available:
+            versions = [version]
+        else:
+            raise PluginError(f"Version {version!r} not available for this series (available: {', '.join(available)})")
+
+        episode = self.options.get("episode")
+        if episode is None:
+            episode = min(int(number) for number in available[versions[0]])
+            self.logger.info(f"No --fs11-episode given, using episode {episode}")
+
+        for name in versions:
+            embeds = available[name].get(str(episode))
+            if embeds:
+                self.logger.info(f"Series episode {episode} ({name})")
+                return {provider: {"default": url} for provider, url in embeds.items()}
+
+        numbers = sorted({int(number) for name in versions for number in available[name]})
+        raise PluginError(f"Episode {episode} not available (available: {', '.join(map(str, numbers))})")
 
     def _resolve_provider(self, provider: str, embed_url: str):
         """Resolve a provider embed URL to a Streamlink stream."""

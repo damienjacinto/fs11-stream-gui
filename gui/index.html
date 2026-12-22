@@ -114,6 +114,34 @@
       animation: spin 0.8s linear infinite;
       margin: 0 auto 12px;
     }
+    /* Episode picker: covers the grid, leaving header and status visible */
+    #picker {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      background: rgba(10, 10, 25, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #picker[hidden] { display: none; }
+    #picker .panel {
+      background: #16213e;
+      border: 1px solid #0f3460;
+      border-radius: 8px;
+      width: 100%;
+      max-width: 560px;
+      max-height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+    }
+    #picker .top { display: flex; align-items: center; gap: 12px; }
+    #picker h2 { font-size: 16px; flex: 1; }
+    #picker .versions { display: flex; gap: 8px; }
+    #picker .episodes { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    #picker .episode { text-align: left; padding: 10px 14px; flex-shrink: 0; }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
@@ -127,6 +155,7 @@
   </header>
   <div id="status">Chargement…</div>
   <div id="grid"></div>
+  <div id="picker" hidden></div>
 
   <script>
     "use strict";
@@ -328,8 +357,11 @@
       return el.value;
     }
 
+    // Categories whose cards are series seasons rather than films
+    const SERIES_CATEGORIES = new Set(["sries-du-moment", "top-serie"]);
+
     // Parse movie cards: poster links with /index.php?newsid=NNN and TMDB posters
-    function parseCards(html) {
+    function parseCards(html, series = false) {
       const cards = [];
       const seen = new Set();
       // Match: <a class="short-poster ..." href="/index.php?newsid=NNN" alt="Title"> ... <img src="TMDB_URL" ...>
@@ -344,6 +376,7 @@
           title: decodeEntities(m[2] || "").replace(/\s+/g, " ").trim(),
           poster: m[3],
           url: `https://fs11.site/${id}`,
+          series,
         });
       }
       return cards;
@@ -356,7 +389,7 @@
       const doc = new DOMParser().parseFromString(html, "text/html");
       const cards = [];
       const seen = new Set();
-      const add = (link, title, poster) => {
+      const add = (link, title, poster, series) => {
         const m = /^\/(\d+)-/.exec(link || "");
         if (!m || seen.has(m[1])) return;
         seen.add(m[1]);
@@ -365,6 +398,7 @@
           title: title.replace(/\s+/g, " ").trim(),
           poster: /^https:\/\//.test(poster || "") ? poster : "",
           url: `https://fs11.site/${m[1]}`,
+          series,
         });
       };
       for (const item of doc.querySelectorAll(".search-item")) {
@@ -382,11 +416,12 @@
           }
           const name = title.replace(/\s*-\s*série\s*$/i, "");
           for (const season of seasons) {
-            add(season.l, `${name} - Saison ${season.n}`, season.p || poster);
+            add(season.l, `${name} - Saison ${season.n}`, season.p || poster, true);
           }
         } else {
           const link = /location\.href='([^']+)'/.exec(item.getAttribute("onclick") || "");
-          add(link && link[1], title, poster);
+          // Some seasons are listed on their own, without the seasons data
+          add(link && link[1], title, poster, /-\s*(série|saison\s+\d+)\s*$/i.test(title));
         }
       }
       return cards;
@@ -423,7 +458,7 @@
         info.className = "info";
         info.append(title, meta);
         el.append(img, info);
-        el.addEventListener("click", () => launchStream(card));
+        el.addEventListener("click", () => (card.series ? openPicker(card) : launchStream(card)));
         gridEl.appendChild(el);
       }
     }
@@ -508,6 +543,7 @@
     async function loadCategory(cat) {
       const load = ++currentLoad;
       list = null;
+      closePicker();
       showLoading();
       setStatus("Chargement de la catégorie…");
       log("INFO", `loadCategory(${cat})`);
@@ -517,7 +553,8 @@
         const html = await fetchHtml(url);
         if (load !== currentLoad) return;
         log("INFO", `Fetched ${html.length} bytes`);
-        const cards = parseCards(html);
+        const series = SERIES_CATEGORIES.has(cat);
+        const cards = parseCards(html, series);
         log("INFO", `Parsed ${cards.length} cards`);
         if (cards.length === 0) {
           // Scraping returned no cards — the site layout may have changed
@@ -537,7 +574,7 @@
           { cards, hasMore: hasLaterPage(html, 1) },
           async (page) => {
             const pageHtml = await fetchHtml(categoryPageUrl(cat, page));
-            return { cards: parseCards(pageHtml), hasMore: hasLaterPage(pageHtml, page) };
+            return { cards: parseCards(pageHtml, series), hasMore: hasLaterPage(pageHtml, page) };
           },
           (count) => `${count} élément(s) chargé(s).`,
         );
@@ -550,13 +587,113 @@
       }
     }
 
-    function launchStream(card) {
+    // --- Episode picker ----------------------------------------------------
+    const pickerEl = document.getElementById("picker");
+    // The site also lists "vo", left out because its Vidzy streams time out.
+    const VERSION_LABELS = { vf: "VF", vostfr: "VOSTFR" };
+    let pickerLoad = 0; // like currentLoad: drops answers for a closed picker
+
+    function closePicker() {
+      pickerLoad++;
+      pickerEl.hidden = true;
+      pickerEl.textContent = "";
+    }
+
+    // Returns [{ version, episodes: [{ number, title }] }], keeping only
+    // episodes on Vidzy, the one provider the plugin can play.
+    function parseEpisodes(json) {
+      const data = JSON.parse(json);
+      const info = data.info || {};
+      return Object.keys(VERSION_LABELS).map((version) => ({
+        version,
+        episodes: Object.entries(data[version] || {})
+          .filter(([number, embeds]) => /^\d+$/.test(number) && embeds && embeds.vidzy)
+          .map(([number]) => ({
+            number: Number(number),
+            // Untitled episodes come as "Épisode N", which the label already says
+            title: String((info[number] && info[number].title) || "").replace(/^\s*[ée]pisode\s+\d+\s*$/i, ""),
+          }))
+          .sort((a, b) => a.number - b.number),
+      })).filter(({ episodes }) => episodes.length);
+    }
+
+    async function openPicker(card) {
+      closePicker();
+      const load = pickerLoad;
+      const make = (tag, className, text = "") => {
+        const el = document.createElement(tag);
+        el.className = className;
+        el.textContent = text;
+        return el;
+      };
+      const panel = make("div", "panel");
+      const top = make("div", "top");
+      const close = make("button", "nav-btn", "Fermer");
+      close.addEventListener("click", closePicker);
+      top.append(make("h2", "", card.title || "Sans titre"), close);
+      const body = make("div", "loading", "Chargement des épisodes…");
+      panel.append(top, body);
+      pickerEl.appendChild(panel);
+      pickerEl.style.top = `${gridEl.offsetTop}px`;
+      pickerEl.hidden = false;
+      log("INFO", `openPicker: ${card.url}`);
+
+      let versions;
+      try {
+        versions = parseEpisodes(await fetchHtml(`https://fs11.site/ep-data.php?id=${card.id}`));
+      } catch (err) {
+        if (load !== pickerLoad) return;
+        log("ERROR", `openPicker failed: ${err && err.stack ? err.stack : err}`);
+        setStatus("Erreur de chargement: " + err.message, "error");
+        body.textContent = "Impossible de charger les épisodes.";
+        return;
+      }
+      if (load !== pickerLoad) return;
+      log("INFO", `Episodes: ${versions.map((v) => `${v.version}=${v.episodes.length}`).join(" ") || "none"}`);
+      if (!versions.length) {
+        setStatus("Aucun épisode disponible pour le moment.", "error");
+        body.textContent = "Aucun épisode disponible pour le moment.";
+        return;
+      }
+      setStatus("Choisis un épisode.", "success");
+
+      const tabs = make("div", "versions");
+      const episodesEl = make("div", "episodes");
+      const show = ({ version, episodes }, tab) => {
+        for (const other of tabs.children) other.classList.toggle("active", other === tab);
+        episodesEl.textContent = "";
+        for (const { number, title } of episodes) {
+          const button = make("button", "nav-btn episode", `Épisode ${number}${title ? ` - ${title}` : ""}`);
+          button.addEventListener("click", () => launchStream(card, { version, number }));
+          episodesEl.appendChild(button);
+        }
+      };
+      for (const entry of versions) {
+        const tab = make("button", "nav-btn", VERSION_LABELS[entry.version]);
+        tab.addEventListener("click", () => show(entry, tab));
+        tabs.appendChild(tab);
+      }
+      body.replaceWith(tabs, episodesEl);
+      show(versions[0], tabs.firstChild);
+    }
+
+    pickerEl.addEventListener("click", (e) => {
+      if (e.target === pickerEl) closePicker();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !pickerEl.hidden) closePicker();
+    });
+
+    // `episode` is { version, number } for series, omitted for films.
+    function launchStream(card, episode) {
       // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
       // (via the fs11 plugin) and opens VLC.
-      setStatus(`Lancement: ${card.title || card.id}…`, "success");
+      const label = (card.title || card.id) + (episode ? ` - Épisode ${episode.number}` : "");
+      setStatus(`Lancement: ${label}…`, "success");
       log("INFO", `launchStream: ${card.url} | plugin-dir=${PLUGIN_DIR}`);
       const args = [
         "--plugin-dir", PLUGIN_DIR,
+        ...(episode ? ["--fs11-version", episode.version, "--fs11-episode", String(episode.number)] : []),
         card.url,
         "best",
       ];
@@ -602,6 +739,7 @@
     async function doSearch(q) {
       const load = ++currentLoad;
       list = null;
+      closePicker();
       showLoading();
       setStatus(`Recherche: ${q}…`);
       log("INFO", `doSearch(${q})`);
