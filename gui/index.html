@@ -166,16 +166,38 @@
       statusEl.className = type || "";
     }
 
-    function fetchHtml(url) {
+    function fetchHtml(url, redirectsLeft = 5) {
       return new Promise((resolve, reject) => {
-        https.get(url, { headers: { "User-Agent": UA } }, (res) => {
+        if (redirectsLeft <= 0) {
+          return reject(new Error("Too many redirects"));
+        }
+        const req = https.get(url, {
+          headers: {
+            "User-Agent": UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8,en;q=0.7",
+          },
+          timeout: 15000,
+        }, (res) => {
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            return resolve(fetchHtml(res.headers.location));
+            // Follow redirect (may be relative)
+            const nextUrl = new URL(res.headers.location, url).href;
+            res.resume(); // discard body
+            return resolve(fetchHtml(nextUrl, redirectsLeft - 1));
+          }
+          if (res.statusCode !== 200) {
+            res.resume();
+            return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
           }
           let data = "";
+          res.setEncoding("utf8");
           res.on("data", (c) => (data += c));
           res.on("end", () => resolve(data));
-        }).on("error", reject);
+        });
+        req.on("timeout", () => {
+          req.destroy(new Error(`Timeout fetching ${url}`));
+        });
+        req.on("error", reject);
       });
     }
 
@@ -231,11 +253,28 @@
         const url = CATEGORIES[cat] || CATEGORIES["top-film"];
         const html = await fetchHtml(url);
         const cards = parseCards(html);
+        if (cards.length === 0) {
+          // Scraping returned no cards — the site layout may have changed
+          // or we hit a bot-protection page. Show diagnostics.
+          setStatus(
+            `Aucun film trouvé (${html.length} octets reçus). ` +
+            "Le site a peut-être changé de structure ou bloque les requêtes.",
+            "error",
+          );
+          gridEl.innerHTML =
+            '<div class="loading">Aucun film trouvé.<br><small>' +
+            "Réponse: " + html.length + " octets" +
+            "</small></div>";
+          return;
+        }
         renderCards(cards);
         setStatus(`${cards.length} élément(s) chargé(s).`, "success");
       } catch (err) {
         setStatus("Erreur de chargement: " + err.message, "error");
-        gridEl.innerHTML = '<div class="loading">Erreur de chargement.</div>';
+        gridEl.innerHTML =
+          '<div class="loading">Erreur de chargement.<br><small>' +
+          err.message +
+          "</small></div>";
       }
     }
 
