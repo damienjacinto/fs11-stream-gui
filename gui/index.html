@@ -1009,7 +1009,13 @@
           return "";
         }
       };
-      const child = spawn(STREAMLINK, args, { detached: true, stdio: ["ignore", out, out] });
+      // Detached, so that the video goes on when the app is closed. On Windows
+      // this gives streamlink a console window of its own: keep it hidden.
+      const child = spawn(STREAMLINK, args, {
+        detached: true,
+        windowsHide: true,
+        stdio: ["ignore", out, out],
+      });
       if (out !== "ignore") fs.closeSync(out); // the child has its own copy
 
       const watcher = setInterval(() => {
