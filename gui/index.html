@@ -163,19 +163,24 @@
       log("ERROR", `unhandledRejection: ${reason && reason.stack ? reason.stack : reason}`);
     });
 
+    log("DEBUG", "Getting DOM elements...");
     const statusEl = document.getElementById("status");
     const gridEl = document.getElementById("grid");
     const searchBox = document.getElementById("search-box");
+    log("DEBUG", `DOM elements: status=${!!statusEl} grid=${!!gridEl} search=${!!searchBox}`);
 
     // Resolve the fs11 plugin directory. When running from a packaged app the
     // plugin is bundled inside app.nw (next to this file); when running from
     // source it lives in the repo's plugins/ dir. Fall back to the user's
     // streamlink plugins dir if neither is found.
+    log("DEBUG", "Resolving plugin directory...");
+    log("DEBUG", `__dirname = ${__dirname}`);
     const CANDIDATE_PLUGIN_DIRS = [
       path.join(__dirname, "plugins"),                    // bundled inside app.nw
       path.join(__dirname, "..", "plugins"),              // repo layout (source)
       path.join(os.homedir(), ".streamlink", "plugins"),  // user-installed
     ];
+    log("DEBUG", `Candidate dirs: ${CANDIDATE_PLUGIN_DIRS.join(", ")}`);
     const PLUGIN_DIR = CANDIDATE_PLUGIN_DIRS.find((dir) =>
       fs.existsSync(path.join(dir, "fs11.py")),
     ) || CANDIDATE_PLUGIN_DIRS[CANDIDATE_PLUGIN_DIRS.length - 1];
