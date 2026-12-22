@@ -175,7 +175,7 @@
     <button class="nav-btn cat-btn" data-cat="sries-du-moment">Séries</button>
     <button class="nav-btn cat-btn" data-cat="top-serie">Top Séries</button>
     <input id="search-box" type="text" placeholder="Rechercher un film ou une série...">
-    <button id="tv-btn" class="nav-btn" aria-pressed="false">Mode TV</button>
+    <button id="tv-btn" class="nav-btn" aria-pressed="false" title="F11 ou Alt+Entrée">Mode TV</button>
   </header>
   <div id="status" role="status">Chargement…</div>
   <div id="grid"></div>
@@ -723,7 +723,8 @@
 
     // --- Keyboard / remote navigation --------------------------------------
     // Arrows move the focus, Enter (OK) activates it and Escape or Backspace
-    // (Back) goes back. TV remotes send these same keys.
+    // (Back) goes back. TV remotes send these same keys. F11 and Alt+Enter
+    // switch TV mode; Escape leaves it once the picker is closed.
     const headerEl = document.querySelector("header");
     const BACK_KEYS = new Set(["Escape", "Backspace", "GoBack", "BrowserBack"]);
     let lastCard = null; // where the grid is re-entered from the header
@@ -806,6 +807,11 @@
     gridEl.addEventListener("focusin", (e) => { lastCard = e.target; });
 
     document.addEventListener("keydown", (e) => {
+      if (e.key === "F11" || (e.key === "Enter" && e.altKey)) {
+        e.preventDefault();
+        if (!e.repeat) setTvMode(!isTvMode());
+        return;
+      }
       if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
       const typing = e.target === searchBox;
       if (e.key.startsWith("Arrow")) {
@@ -827,7 +833,9 @@
       } else if (BACK_KEYS.has(e.key) && !(typing && e.key === "Backspace")) {
         e.preventDefault();
         if (!pickerEl.hidden) closePicker();
-        else focusHeader();
+        else if (e.key === "Escape" && isTvMode()) {
+          if (!e.repeat) setTvMode(false);
+        } else focusHeader();
       }
     });
 
@@ -853,31 +861,129 @@
     tvBtn.addEventListener("click", () => setTvMode(!isTvMode()));
     if (localStorage.getItem("tvMode")) setTvMode(true);
 
+    // --- Launching videos --------------------------------------------------
+    const MAX_ATTEMPTS = 3;
+    const RETRY_DELAY = 5000; // ms
+    let launch = null; // the latest launch: { key, starting }
+
+    // Explains why streamlink stopped, from what it printed. `retry` is set
+    // when the same command may well work a moment later.
+    function explainFailure(output, code) {
+      if (/Starting player/.test(output)) {
+        return /Failed to start player/.test(output)
+          ? { message: "Le lecteur vidéo n'a pas pu démarrer. Vérifie que VLC fonctionne." }
+          : { message: `La lecture s'est interrompue (code ${code}).` };
+      }
+      if (/player.*(not seem to be installed|not found)|No default player/i.test(output)) {
+        return { message: "VLC est introuvable. Vérifie qu'il est installé." };
+      }
+      if (/timed? ?out|Max retries exceeded|Connection (aborted|reset|refused)|RemoteDisconnected|\b(429|50[0234])\b[^\n]*Error/i.test(output)) {
+        return { message: "Le serveur vidéo ne répond pas.", retry: true };
+      }
+      if (/No players found/.test(output)) return { message: "Pas encore de vidéo pour ce titre." };
+      if (/Episode \d+ not available|Version .* not available/.test(output)) {
+        return { message: "Cet épisode n'est pas disponible." };
+      }
+      if (/\b(403|404|410)\b[^\n]*Error/.test(output)) {
+        return { message: "Cette vidéo n'est plus disponible sur le serveur." };
+      }
+      if (/No playable stream/.test(output)) {
+        return { message: "Aucune source lisible pour cette vidéo." };
+      }
+      return { message: `Streamlink s'est arrêté (code ${code}).` };
+    }
+
     // `episode` is { version, number } for series, omitted for films.
     function launchStream(card, episode) {
       // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
       // (via the fs11 plugin) and opens VLC.
       const label = (card.title || card.id) + (episode ? ` - Épisode ${episode.number}` : "");
-      setStatus(`Lancement: ${label}…`, "success");
+      const key = [card.id, episode && episode.version, episode && episode.number].join("/");
+      if (launch && launch.starting && launch.key === key) {
+        log("INFO", `launchStream: ${key} is already starting`);
+        return;
+      }
+      launch = { key, starting: true };
       log("INFO", `launchStream: ${card.url} | plugin-dir=${PLUGIN_DIR}`);
       const args = [
         "--plugin-dir", PLUGIN_DIR,
+        "--http-timeout", "10",
         ...(isTvMode() ? ["--player-args=--fullscreen"] : []),
         ...(episode ? ["--fs11-version", episode.version, "--fs11-episode", String(episode.number)] : []),
         card.url,
         "best",
       ];
-      log("INFO", `Spawning: ${STREAMLINK} ${args.join(" ")}`);
-      const child = spawn(STREAMLINK, args, { detached: true, stdio: "ignore" });
+      runStreamlink(launch, label, args, 1);
+    }
+
+    function runStreamlink(current, label, args, attempt) {
+      // A newer launch takes over the status bar
+      const show = (msg, type) => { if (launch === current) setStatus(msg, type); };
+      show(`Lancement: ${label}…` + (attempt > 1 ? ` (essai ${attempt}/${MAX_ATTEMPTS})` : ""), "success");
+      log("INFO", `Spawning (attempt ${attempt}): ${STREAMLINK} ${args.join(" ")}`);
+
+      // A file rather than a pipe: a pipe would break the video when the app
+      // is closed during playback.
+      const outFile = path.join(os.tmpdir(), `fs11-streamlink-${process.pid}-${Date.now()}.log`);
+      let out = "ignore";
+      try {
+        out = fs.openSync(outFile, "w");
+      } catch (err) {
+        log("ERROR", `Cannot write ${outFile}: ${err.message}`);
+      }
+      const readOutput = () => {
+        try {
+          return fs.readFileSync(outFile, "utf8");
+        } catch {
+          return "";
+        }
+      };
+      const child = spawn(STREAMLINK, args, { detached: true, stdio: ["ignore", out, out] });
+      if (out !== "ignore") fs.closeSync(out); // the child has its own copy
+
+      const watcher = setInterval(() => {
+        if (!/Starting player/.test(readOutput())) return;
+        clearInterval(watcher);
+        current.starting = false;
+        show(`Lecture: ${label}`, "success");
+      }, 500);
+      const finish = () => {
+        clearInterval(watcher);
+        const output = readOutput();
+        fs.unlink(outFile, () => {});
+        return output;
+      };
+
       child.on("error", (err) => {
+        finish();
+        current.starting = false;
         log("ERROR", `streamlink spawn error: ${err && err.stack ? err.stack : err}`);
-        setStatus("Erreur streamlink: " + err.message + " — vérifie que streamlink est installé.", "error");
+        show(err.code === "ENOENT"
+          ? "Streamlink est introuvable. Vérifie qu'il est installé, puis relance l'application."
+          : "Erreur streamlink: " + err.message, "error");
       });
       child.on("exit", (code) => {
+        const output = finish();
         log("INFO", `streamlink exited with code ${code}`);
-        if (code !== 0 && code !== null) {
-          setStatus(`Streamlink terminé (code ${code}).`, "error");
+        // 0xC000013A: its window was closed by the user
+        if (code === 0 || code === null || code === 0xC000013A) {
+          current.starting = false;
+          show(`Terminé: ${label}`);
+          return;
         }
+        // Keep the reason, without the temporary access keys of the URLs
+        const reason = output.split(/\r?\n/).filter((line) => /error/i.test(line)).join(" | ");
+        log("ERROR", `streamlink: ${reason.replace(/\?[^\s)|]*/g, "?…").slice(0, 1000)}`);
+        const { message, retry } = explainFailure(output, code);
+        if (retry && attempt < MAX_ATTEMPTS && launch === current) {
+          show(`${message} Nouvel essai dans ${RETRY_DELAY / 1000} s…`, "error");
+          setTimeout(() => {
+            if (launch === current) runStreamlink(current, label, args, attempt + 1);
+          }, RETRY_DELAY);
+          return;
+        }
+        current.starting = false;
+        show(`${label} : ${message}` + (retry ? " Réessaie dans quelques minutes." : ""), "error");
       });
       child.unref();
     }
