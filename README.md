@@ -166,7 +166,7 @@ npx nw gui/
 - **Categories**: Films, Séries, Top Séries
 - **Search**: type to search fs11.site
 - **Click a film** → `streamlink --plugin-dir <plugins> https://fs11.site/<id> best` → VLC opens
-- **Click a series** → pick a version (VF/VOSTFR) and an episode → VLC opens
+- **Click a series** → pick a season, a version (VF/VOSTFR) and an episode → VLC opens
 - **Keyboard / remote**: arrows move, Enter (OK) opens, Escape or Backspace goes back
 - **Mode TV**: larger text, full screen, and VLC opens full screen (remembered at next start).
   F11 or Alt+Enter switches it on or off, Escape leaves it
