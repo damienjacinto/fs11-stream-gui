@@ -13,6 +13,7 @@ __pycache__/
 build/
 dist/
 *.nw
+*.app
 
 # OS / editor
 .DS_Store

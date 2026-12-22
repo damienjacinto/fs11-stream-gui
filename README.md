@@ -131,6 +131,9 @@ streamlink --plugin-dir ~/.streamlink/plugins \
 ├── gui/
 │   ├── index.html       # NW.js browsing GUI (scrapes listings, launches streamlink)
 │   └── package.json     # NW.js app manifest
+├── scripts/
+│   ├── package.sh       # Build a self-contained macOS .app
+│   └── setup.sh         # One-time prerequisite + plugin installer
 ├── package.json         # npm manifest (NW.js)
 ├── LICENSE              # MIT
 └── README.md
@@ -155,6 +158,30 @@ npx nw gui/
 > The GUI relies on the **Vidzy-based Streamlink plugin** for playback, which is the
 > reliable path. The anti-bot protected providers (uqload/dood/voe/filmoon) are not
 > used by the GUI.
+
+## Packaging for distribution (macOS)
+
+To share with a non-technical user, build a **double-clickable .app** that bundles
+the NW.js runtime — no Node.js, npm, or terminal needed to run it:
+
+```bash
+# 1. Build the app (outputs dist/FS11 Stream GUI.app)
+./scripts/package.sh
+
+# 2. Zip it for sharing
+cd dist && zip -qr 'FS11-Stream-GUI.zip' 'FS11 Stream GUI.app'
+```
+
+The recipient only needs to run the one-time setup (installs Streamlink, VLC,
+ffmpeg and the plugin), then double-click the app:
+
+```bash
+./scripts/setup.sh
+open "FS11 Stream GUI.app"
+```
+
+> The packaged app reads the fs11 plugin from `~/.streamlink/plugins` (installed
+> by `setup.sh`), so it works independently of where the source repo lives.
 
 ## Troubleshooting
 
