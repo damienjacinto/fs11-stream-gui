@@ -38,6 +38,7 @@ const getArg = (name) => {
   return i !== -1 && args[i + 1] ? args[i + 1] : null;
 };
 const BUILD_ALL = args.includes("--all");
+const PACKAGE = args.includes("--package");
 const TARGET = getArg("--target"); // macos | win | linux
 const VERSION = getArg("--version") || readVersion();
 
@@ -123,16 +124,121 @@ function copyRecursive(src, dest) {
 }
 
 function zipDir(dir, outFile) {
-  // Use the system zip utility (available on macOS/Linux; Windows runners
-  // have 7z or tar). Fall back to node archiver if needed.
-  try {
-    execSync(`cd "${dir}" && zip -qr "${outFile}" .`, { stdio: "inherit" });
-  } catch {
-    // Fallback: use tar (works on Linux runners; Windows has tar too)
-    execSync(`tar -czf "${outFile}.tar.gz" -C "${dir}" .`, { stdio: "inherit" });
-    return `${outFile}.tar.gz`;
+  // Pure-Node zip implementation (no external `zip` binary needed).
+  // Works identically on macOS, Windows, and Linux.
+  const zlib = require("zlib");
+  const entries = [];
+  collectEntries(dir, "", entries);
+
+  const chunks = [];
+  const centralDir = [];
+  let offset = 0;
+
+  for (const { relPath, absPath, isDir, isSymlink } of entries) {
+    const nameBuf = Buffer.from(relPath, "utf8");
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0); // local file header signature
+    header.writeUInt16LE(20, 4); // version needed
+    header.writeUInt16LE(0, 6); // flags
+    header.writeUInt16LE(isDir || isSymlink ? 0 : 8, 8); // compression: store (0) or deflate (8)
+    header.writeUInt16LE(0, 10); // mod time
+    header.writeUInt16LE(0, 12); // mod date
+    // CRC, compressed size, uncompressed size are set per-file below
+    header.writeUInt16LE(nameBuf.length, 26); // name length
+    header.writeUInt16LE(0, 28); // extra length
+
+    let data;
+    let crc;
+    let uncompressedSize;
+    if (isDir) {
+      data = Buffer.alloc(0);
+      crc = 0;
+      uncompressedSize = 0;
+    } else if (isSymlink) {
+      // Store the symlink target as the file content (zip symlink convention)
+      const target = fs.readlinkSync(absPath);
+      data = Buffer.from(target, "utf8");
+      crc = crc32(data);
+      uncompressedSize = data.length;
+    } else {
+      const content = fs.readFileSync(absPath);
+      data = zlib.deflateRawSync(content);
+      crc = crc32(content);
+      uncompressedSize = content.length;
+    }
+
+    // Patch CRC and sizes into the header
+    header.writeUInt32LE(crc, 14);
+    header.writeUInt32LE(data.length, 18);
+    header.writeUInt32LE(uncompressedSize, 22);
+
+    chunks.push(header, nameBuf, data);
+
+    // Central directory entry
+    const cdHeader = Buffer.alloc(46);
+    cdHeader.writeUInt32LE(0x02014b50, 0); // central dir header signature
+    cdHeader.writeUInt16LE(20, 4); // version made by
+    cdHeader.writeUInt16LE(20, 6); // version needed
+    cdHeader.writeUInt16LE(0, 8); // flags
+    cdHeader.writeUInt16LE(isDir || isSymlink ? 0 : 8, 10); // compression
+    cdHeader.writeUInt16LE(0, 12); // mod time
+    cdHeader.writeUInt16LE(0, 14); // mod date
+    cdHeader.writeUInt32LE(crc, 16);
+    cdHeader.writeUInt32LE(data.length, 20);
+    cdHeader.writeUInt32LE(uncompressedSize, 24);
+    cdHeader.writeUInt16LE(nameBuf.length, 28);
+    cdHeader.writeUInt16LE(0, 30); // extra length
+    cdHeader.writeUInt16LE(0, 32); // comment length
+    cdHeader.writeUInt16LE(0, 34); // disk number start
+    cdHeader.writeUInt16LE(0, 36); // internal attrs
+    cdHeader.writeUInt32LE(isDir ? 0x10 : isSymlink ? 0xa1 : 0, 38); // external attrs
+    cdHeader.writeUInt32LE(offset, 42); // relative offset of local header
+
+    centralDir.push(cdHeader, nameBuf);
+    offset += header.length + nameBuf.length + data.length;
   }
+
+  const centralDirBuf = Buffer.concat(centralDir);
+  const endRecord = Buffer.alloc(22);
+  endRecord.writeUInt32LE(0x06054b50, 0); // end of central dir signature
+  endRecord.writeUInt16LE(0, 4); // disk number
+  endRecord.writeUInt16LE(0, 6); // disk with central dir
+  endRecord.writeUInt16LE(entries.length, 8); // entries on this disk
+  endRecord.writeUInt16LE(entries.length, 10); // total entries
+  endRecord.writeUInt32LE(centralDirBuf.length, 12);
+  endRecord.writeUInt32LE(offset, 16);
+  endRecord.writeUInt16LE(0, 20); // comment length
+
+  fs.writeFileSync(outFile, Buffer.concat([...chunks, centralDirBuf, endRecord]));
   return outFile;
+}
+
+function collectEntries(dir, prefix, out) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const absPath = path.join(dir, entry.name);
+    // Use lstat to avoid following symlinks (the NW.js .app bundle contains
+    // symlinks like Versions/Current which would otherwise be read as dirs).
+    const st = fs.lstatSync(absPath);
+    const isDir = st.isDirectory();
+    const isSymlink = st.isSymbolicLink();
+    out.push({ relPath, absPath, isDir, isSymlink });
+    if (isDir) {
+      collectEntries(absPath, relPath, out);
+    }
+  }
+}
+
+// CRC-32 implementation (for zip entries)
+function crc32(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j++) {
+      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
 }
 
 // --- Build for a specific platform ------------------------------------------
@@ -239,6 +345,52 @@ function buildLinux(nwRuntime, appDir, staging) {
   console.log(`  (distribute both FS11StreamGUI-linux-x64 and app.nw together)`);
 }
 
+// --- Package the build output into a distributable archive -------------------
+// Creates a single archive per platform containing the executable and app.nw.
+// Uses the pure-Node zipDir() so it works on macOS, Windows, and Linux.
+function packageTarget(target) {
+  fs.mkdirSync(DIST, { recursive: true });
+
+  if (target === "macos") {
+    // The .app bundle is already built; zip the whole bundle.
+    const appBundle = path.join(DIST, "FS11StreamGUI-macOS.app");
+    if (!fs.existsSync(appBundle)) {
+      throw new Error(`macOS app bundle not found at ${appBundle}`);
+    }
+    const out = path.join(DIST, "FS11StreamGUI-macOS.zip");
+    // Zip the .app directory contents (so the archive root contains the .app)
+    zipDir(appBundle, out);
+    console.log(`✓ Packaged macOS: ${out}`);
+  } else if (target === "win") {
+    const exe = path.join(DIST, "FS11StreamGUI-win64.exe");
+    const appNw = path.join(DIST, "app.nw");
+    if (!fs.existsSync(exe) || !fs.existsSync(appNw)) {
+      throw new Error("Windows build output not found (run build first)");
+    }
+    const out = path.join(DIST, "FS11StreamGUI-win64.zip");
+    // Create a staging dir with both files, then zip it
+    const staging = fs.mkdtempSync(path.join(os.tmpdir(), "fs11-pkg-"));
+    fs.copyFileSync(exe, path.join(staging, "FS11StreamGUI-win64.exe"));
+    fs.copyFileSync(appNw, path.join(staging, "app.nw"));
+    zipDir(staging, out);
+    fs.rmSync(staging, { recursive: true, force: true });
+    console.log(`✓ Packaged Windows: ${out}`);
+  } else if (target === "linux") {
+    const exe = path.join(DIST, "FS11StreamGUI-linux-x64");
+    const appNw = path.join(DIST, "app.nw");
+    if (!fs.existsSync(exe) || !fs.existsSync(appNw)) {
+      throw new Error("Linux build output not found (run build first)");
+    }
+    const out = path.join(DIST, "FS11StreamGUI-linux-x64.zip");
+    const staging = fs.mkdtempSync(path.join(os.tmpdir(), "fs11-pkg-"));
+    fs.copyFileSync(exe, path.join(staging, "FS11StreamGUI-linux-x64"));
+    fs.copyFileSync(appNw, path.join(staging, "app.nw"));
+    zipDir(staging, out);
+    fs.rmSync(staging, { recursive: true, force: true });
+    console.log(`✓ Packaged Linux: ${out}`);
+  }
+}
+
 // --- Main ---------------------------------------------------------------------
 function main() {
   console.log(`FS11 Stream GUI build v${VERSION}`);
@@ -257,6 +409,9 @@ function main() {
     console.log(`\n--- Building ${target} ---`);
     try {
       buildPlatform(target);
+      if (PACKAGE) {
+        packageTarget(target);
+      }
     } catch (err) {
       console.error(`✗ Failed to build ${target}: ${err.message}`);
       if (!BUILD_ALL) process.exit(1);

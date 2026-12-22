@@ -25,7 +25,7 @@ jobs:
           - os: ubuntu-latest
             target: linux
             artifact: FS11StreamGUI-linux-x64
-            package_path: dist/FS11StreamGUI-linux-x64.tar.gz
+            package_path: dist/FS11StreamGUI-linux-x64.zip
 
     runs-on: ${{ matrix.os }}
 
@@ -41,27 +41,8 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build (${{ matrix.target }})
-        run: node scripts/build.js --target ${{ matrix.target }}
-
-      - name: Package macOS .app into zip
-        if: matrix.target == 'macos'
-        run: |
-          cd dist
-          zip -qry "FS11StreamGUI-macOS.zip" "FS11StreamGUI-macOS.app"
-
-      - name: Package Windows exe + app.nw into zip
-        if: matrix.target == 'win'
-        run: |
-          cd dist
-          zip -qry "FS11StreamGUI-win64.zip" "FS11StreamGUI-win64.exe" "app.nw"
-        shell: bash
-
-      - name: Package Linux exe + app.nw into tar.gz
-        if: matrix.target == 'linux'
-        run: |
-          cd dist
-          tar -czf "FS11StreamGUI-linux-x64.tar.gz" "FS11StreamGUI-linux-x64" "app.nw"
+      - name: Build + package (${{ matrix.target }})
+        run: node scripts/build.js --target ${{ matrix.target }} --package
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
