@@ -32,8 +32,18 @@ enum class Version(val id: String, val label: String) {
 /** The site's lists. [slug] names them in the address of their pages. */
 enum class Category(val slug: String, val isSeries: Boolean) {
     FILMS("top-film", false),
-    SERIES("sries-du-moment", true),
-    TOP_SERIES("s-tv", true),
+    SERIES("s-tv", true),
+}
+
+/**
+ * The orders of the site's lists, by the names it gives them. It also has
+ * "comm_num", left out because it gives the same lists as [NEWEST].
+ */
+enum class Order(val field: String, val direction: String) {
+    NEWEST("date", "desc"),
+    TOP_RATED("rating", "desc"),
+    MOST_WATCHED("news_read", "desc"),
+    A_TO_Z("title", "asc"),
 }
 
 /** The site's pages and API, on the given [domain]. */
@@ -41,9 +51,18 @@ class Site(private val domain: String, private val http: Http) {
     val origin get() = "https://$domain/"
 
     /** One page of a list; the first one is number 1. */
-    fun titles(category: Category, page: Int): TitlePage {
+    fun titles(category: Category, order: Order, page: Int): TitlePage {
         val start = if (page > 1) "cstart=$page&" else ""
-        val html = http.get("${origin}index.php?${start}do=cat&category=${category.slug}", origin)
+        // The site remembers the order for the session; without one, each page needs it
+        val sort = mapOf(
+            "dlenewssortby" to order.field,
+            "dledirection" to order.direction,
+            "set_new_sort" to "dle_sort_cat",
+            "set_direction_sort" to "dle_direction_cat",
+        )
+        val html = http.request(
+            "${origin}index.php?${start}do=cat&category=${category.slug}", origin, sort.takeIf { order != Order.NEWEST },
+        )
         val document = Jsoup.parse(html)
         val titles = document.select("a.short-poster[href]").mapNotNull { link ->
             val id = NEWS_ID.find(link.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null

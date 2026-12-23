@@ -55,6 +55,16 @@
     }
     #status.error { color: #ff6b6b; }
     #status.success { color: #51cf66; }
+    #sort {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1.25rem 0.25rem;
+      font-size: 0.8125rem;
+      color: #9bb;
+      flex-shrink: 0;
+    }
+    #sort[hidden] { display: none; }
     #grid {
       flex: 1;
       overflow-y: auto;
@@ -262,7 +272,7 @@
     /* TV mode: larger, with a margin for TVs that crop the screen edges */
     html.tv { font-size: clamp(18px, min(1.25vw, 2.2vh), 60px); }
     html.tv body { padding: 2.5vh 2.5vw; }
-    html.tv #status { font-size: 1rem; }
+    html.tv #status, html.tv #sort { font-size: 1rem; }
     html.tv .card .title { font-size: 1rem; }
     html.tv .card .meta { display: none; }
     html.tv .nav-btn, html.tv #search-box, html.tv #picker input { font-size: 1.125rem; }
@@ -277,14 +287,20 @@
   <header>
     <h1>FS11 Stream</h1>
     <button class="nav-btn cat-btn active" data-cat="top-film" data-i18n="films">Films</button>
-    <button class="nav-btn cat-btn" data-cat="sries-du-moment" data-i18n="series">Series</button>
-    <button class="nav-btn cat-btn" data-cat="top-serie" data-i18n="topSeries">Top Series</button>
+    <button class="nav-btn cat-btn" data-cat="s-tv" data-i18n="series">Series</button>
     <button class="nav-btn cat-btn" data-cat="favorites" data-i18n="favorites">Favorites</button>
     <input id="search-box" type="text" data-i18n-placeholder="searchPlaceholder">
     <button id="tv-btn" class="nav-btn" aria-pressed="false" data-i18n="tvMode" data-i18n-title="tvModeKeys">TV mode</button>
     <button id="settings-btn" class="nav-btn" data-i18n="settings">Settings</button>
   </header>
   <div id="status" role="status"></div>
+  <div id="sort" hidden>
+    <span data-i18n="sortBy">Sort by</span>
+    <button class="nav-btn" data-order="newest" data-i18n="newest">Newest</button>
+    <button class="nav-btn" data-order="topRated" data-i18n="topRated">Top rated</button>
+    <button class="nav-btn" data-order="mostWatched" data-i18n="mostWatched">Most watched</button>
+    <button class="nav-btn" data-order="aToZ" data-i18n="aToZ">A to Z</button>
+  </div>
   <div id="grid"></div>
   <div id="picker" hidden></div>
 
@@ -680,23 +696,35 @@
       if (index >= 0) focusEl(gridEl.querySelectorAll(".card")[Math.min(index, favorites.length - 1)]) || focusHeader();
     }
 
-    // Path of the first page of each category
-    const CATEGORIES = {
-      "top-film": "/index.php?do=cat&category=top-film",
-      "sries-du-moment": "/index.php?do=cat&category=sries-du-moment",
-      "top-serie": "/s-tv/",
-    };
-
-    // Same slugs as CATEGORIES, in the paged form the site links to.
-    const CATEGORY_SLUGS = {
-      "top-film": "top-film",
-      "sries-du-moment": "sries-du-moment",
-      "top-serie": "s-tv",
-    };
-
+    // The categories are named as in the site's addresses
     function categoryPageUrl(cat, page) {
-      if (page === 1) return siteUrl(CATEGORIES[cat]);
-      return siteUrl(`/index.php?cstart=${page}&do=cat&category=${CATEGORY_SLUGS[cat]}`);
+      const start = page > 1 ? `cstart=${page}&` : "";
+      return siteUrl(`/index.php?${start}do=cat&category=${cat}`);
+    }
+
+    // The orders of the categories, by the names the site gives them; newest
+    // first is its own. It also has "comm_num", left out because it changes nothing.
+    const ORDERS = {
+      newest: null,
+      topRated: ["rating", "desc"],
+      mostWatched: ["news_read", "desc"],
+      aToZ: ["title", "asc"],
+    };
+    let defaultOrder = Object.hasOwn(ORDERS, settings.defaultOrder) ? settings.defaultOrder : "newest";
+    let chosenOrders = {}; // by category, until the app is closed
+    const sortEl = document.getElementById("sort");
+
+    // The site remembers the order for the session; without one, each page needs it
+    function fetchCategoryPage(cat, page, order) {
+      const sort = ORDERS[order];
+      return fetchHtml(categoryPageUrl(cat, page), {
+        form: sort && {
+          dlenewssortby: sort[0],
+          dledirection: sort[1],
+          set_new_sort: "dle_sort_cat",
+          set_direction_sort: "dle_direction_cat",
+        },
+      });
     }
 
     // Whether a listing page links to any page after `page`.
@@ -801,7 +829,7 @@
     }
 
     // Categories whose cards are series seasons rather than films
-    const SERIES_CATEGORIES = new Set(["sries-du-moment", "top-serie"]);
+    const SERIES_CATEGORY = "s-tv";
 
     // Parse movie cards: poster links with /index.php?newsid=NNN and TMDB posters
     function parseCards(html, series = false) {
@@ -1003,29 +1031,31 @@
     gridEl.addEventListener("scroll", loadMoreIfNeeded);
     window.addEventListener("resize", loadMoreIfNeeded);
 
-    async function loadCategory(cat) {
+    async function loadCategory(cat, { keepPicker = false } = {}) {
       const load = ++currentLoad;
       list = null;
-      closePicker();
+      if (!keepPicker) closePicker();
       log("INFO", `loadCategory(${cat})`);
       showingFavorites = cat === "favorites";
+      sortEl.hidden = showingFavorites;
       if (showingFavorites) {
         gridEl.scrollTop = 0;
         renderFavorites();
         setStatus(t("favoritesCount", { count: favorites.length }), "success");
         return;
       }
+      const order = chosenOrders[cat] || defaultOrder;
+      for (const btn of sortEl.querySelectorAll("button")) btn.classList.toggle("active", btn.dataset.order === order);
       showLoading();
       setStatus(t("loadingCategory"));
       try {
         await domainReady;
         if (load !== currentLoad) return;
-        const url = categoryPageUrl(cat, 1);
-        log("INFO", `Fetching: ${url}`);
-        const html = await fetchHtml(url);
+        log("INFO", `Fetching: ${categoryPageUrl(cat, 1)} by ${order}`);
+        const html = await fetchCategoryPage(cat, 1, order);
         if (load !== currentLoad) return;
         log("INFO", `Fetched ${html.length} bytes`);
-        const series = SERIES_CATEGORIES.has(cat);
+        const series = cat === SERIES_CATEGORY;
         const cards = parseCards(html, series);
         log("INFO", `Parsed ${cards.length} cards`);
         if (cards.length === 0) {
@@ -1040,7 +1070,7 @@
         startList(
           { cards, hasMore: hasLaterPage(html, 1) },
           async (page) => {
-            const pageHtml = await fetchHtml(categoryPageUrl(cat, page));
+            const pageHtml = await fetchCategoryPage(cat, page, order);
             return { cards: parseCards(pageHtml, series), hasMore: hasLaterPage(pageHtml, page) };
           },
           (count) => t("itemsLoaded", { count }),
@@ -1149,7 +1179,7 @@
       const body = make("div", "loading", t("loadingEpisodes"));
       panel.append(top, body);
       pickerEl.appendChild(panel);
-      pickerEl.style.top = `${gridEl.offsetTop}px`;
+      pickerEl.style.top = `${statusEl.offsetTop + statusEl.offsetHeight}px`;
       pickerEl.hidden = false;
       gridEl.inert = true;
       close.focus();
@@ -1253,6 +1283,8 @@
           <div class="tab" data-tab="general">
             <label data-i18n="language"></label>
             <div class="versions" id="languages"></div>
+            <label data-i18n="defaultOrder"></label>
+            <div class="versions" id="orders"></div>
             <label for="domain-input" data-i18n="domainLabel"></label>
             <input id="domain-input" type="text" spellcheck="false" autocomplete="off">
             <div class="note" id="domain-note" role="status"></div>
@@ -1349,6 +1381,22 @@
           showFavorites();
         });
         languagesEl.appendChild(button);
+      }
+
+      const ordersEl = form.querySelector("#orders");
+      for (const order of Object.keys(ORDERS)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "nav-btn";
+        button.dataset.i18n = order;
+        button.textContent = t(order);
+        button.classList.toggle("active", order === defaultOrder);
+        button.addEventListener("click", () => {
+          if (order === defaultOrder) return;
+          setDefaultOrder(order);
+          for (const other of ordersEl.children) other.classList.toggle("active", other === button);
+        });
+        ordersEl.appendChild(button);
       }
 
       const showLogs = setUpLogs(form.querySelector('[data-tab="logs"]'));
@@ -1470,7 +1518,7 @@
         else if (action === "browse") browse();
         else if (action === "show") nw.Shell.openItem(DATA_DIR);
       });
-      pickerEl.style.top = `${gridEl.offsetTop}px`;
+      pickerEl.style.top = `${statusEl.offsetTop + statusEl.offsetHeight}px`;
       pickerEl.hidden = false;
       gridEl.inert = true;
       input.focus();
@@ -1622,6 +1670,16 @@
       };
     }
 
+    // Sort every category this way, now and at the next starts
+    function setDefaultOrder(order) {
+      defaultOrder = order;
+      chosenOrders = {};
+      log("INFO", `Default order: ${order}`);
+      saveSetting("defaultOrder", order);
+      // Only a category on screen has the sort row
+      if (!sortEl.hidden) loadCategory(document.querySelector(".cat-btn.active").dataset.cat, { keepPicker: true });
+    }
+
     // Load the current search or category again, after a change of domain.
     function reloadList() {
       clearTimeout(searchTimer);
@@ -1655,6 +1713,10 @@
 
     function focusHeader() {
       return focusEl(headerEl.querySelector(".cat-btn.active"));
+    }
+
+    function focusSort() {
+      return !sortEl.hidden && focusEl(sortEl.querySelector(".active"));
     }
 
     // Column kept while moving up and down, so that passing a short row does
@@ -1714,10 +1776,14 @@
         return focusEl(pickerEl.querySelector(".episode, button"));
       }
       if (gridEl.contains(from) && from !== gridEl) {
-        return focusEl(findNext(gridEl, from, key)) || (key === "ArrowUp" && focusHeader());
+        return focusEl(findNext(gridEl, from, key)) || (key === "ArrowUp" && (focusSort() || focusHeader()));
+      }
+      if (sortEl.contains(from)) {
+        if (key === "ArrowUp") return focusHeader();
+        return key === "ArrowDown" ? focusGrid() : focusEl(findNext(sortEl, from, key));
       }
       if (headerEl.contains(from)) {
-        return key === "ArrowDown" ? focusGrid() : focusEl(findNext(headerEl, from, key));
+        return key === "ArrowDown" ? focusSort() || focusGrid() : focusEl(findNext(headerEl, from, key));
       }
       return focusGrid() || focusHeader(); // nothing focused yet
     }
@@ -1985,6 +2051,14 @@
       });
     });
 
+    sortEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn || btn.classList.contains("active")) return;
+      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      chosenOrders[cat] = btn.dataset.order;
+      loadCategory(cat);
+    });
+
     // Search: use the site's live search endpoint. The old search page
     // (index.php?do=search) now redirects to the home page.
     searchBox.addEventListener("input", () => {
@@ -2002,6 +2076,7 @@
       const load = ++currentLoad;
       list = null;
       showingFavorites = false;
+      sortEl.hidden = true;
       closePicker();
       showLoading();
       setStatus(t("searching", { query: q }));

@@ -3,6 +3,7 @@ package io.github.damienjacinto.fs11
 import android.app.Application
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -14,13 +15,37 @@ import kotlinx.coroutines.launch
 
 class BrowseViewModel(application: Application) : AndroidViewModel(application) {
     private val currentSite = application.currentSite
-    private var lists by mutableStateOf(newLists())
+    private val settings = application.settings
+    private val orders = mutableStateMapOf<Category, Order>()
+    private var lists by mutableStateOf(Category.entries.associateWith(::newList))
 
-    private fun newLists() = Category.entries.associateWith { category ->
-        TitleList(category.name, viewModelScope, currentSite) { page -> titles(category, page) }
+    private fun newList(category: Category): TitleList {
+        val order = order(category)
+        return TitleList("$category by $order", viewModelScope, currentSite) { page -> titles(category, order, page) }
     }
 
     fun list(category: Category): TitleList = lists.getValue(category)
+
+    /** How this list is sorted: as chosen for it, until the app is closed, or by default. */
+    fun order(category: Category): Order = orders[category] ?: settings.defaultOrder
+
+    fun sort(category: Category, order: Order) {
+        orders[category] = order
+        list(category).cancel()
+        lists = lists + (category to newList(category))
+    }
+
+    /** Sort every list this way, now and when the app starts. */
+    fun sortByDefault(order: Order) {
+        settings.choose(order)
+        orders.clear()
+        reloadLists()
+    }
+
+    private fun reloadLists() {
+        lists.values.forEach { it.cancel() }
+        lists = Category.entries.associateWith(::newList)
+    }
 
     val query = TextFieldState()
 
@@ -52,8 +77,7 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Start over: the site is at another address. */
     fun reload() {
-        lists.values.forEach { it.cancel() }
-        lists = newLists()
+        reloadLists()
         results?.cancel()
         results = null
         searched = ""

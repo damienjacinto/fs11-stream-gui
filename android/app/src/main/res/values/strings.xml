@@ -3,7 +3,11 @@
     <string name="app_name" translatable="false">FS11 Stream</string>
     <string name="films">Films</string>
     <string name="series">Series</string>
-    <string name="top_series">Top Series</string>
+    <string name="sort_by">Sort by</string>
+    <string name="newest">Newest</string>
+    <string name="top_rated">Top rated</string>
+    <string name="most_watched">Most watched</string>
+    <string name="a_to_z">A to Z</string>
     <string name="season">Season %1$s</string>
     <string name="untitled">Untitled</string>
     <string name="loading_list">Loading…</string>
@@ -35,6 +39,7 @@
     <string name="off">Off</string>
     <string name="cancel">Cancel</string>
     <string name="language">Language</string>
+    <string name="default_order">Default order</string>
     <string name="first_player">First player</string>
     <string name="backup">Automatic backup</string>
     <string name="backup_hint">Tries the other player when one does not work.</string>

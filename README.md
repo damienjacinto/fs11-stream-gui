@@ -165,7 +165,8 @@ npm install
 npx nw gui/
 ```
 
-- **Categories**: Films, Séries, Top Séries
+- **Categories**: Films, Séries, sorted by newest, top rated, most watched or name. *Settings* has
+  the order to start with
 - **Search**: type to search fs11.site
 - **Click a film** → `streamlink --plugin-dir <plugins> fs11://<domain>/<id> best` → VLC opens
 - **Click a series** → pick a season, a version (VF/VOSTFR) and an episode → VLC opens
@@ -197,11 +198,14 @@ npx nw gui/
 Streamlink nor VLC: it finds the video itself and plays it with Media3. It has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload if that fails.
 
+The films and series can be sorted by newest, top rated, most watched or name, with the row above the
+posters.
+
 In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
 audio and subtitles. An unfinished video resumes where it was left.
 
 The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the
-player to try first, the automatic backup, the site address and a reset of the favorites. Favorites
+default order, the player to try first, the automatic backup, the site address and a reset of the favorites. Favorites
 and settings are separate from the desktop app's.
 
 To install it, copy `FS11Stream-AndroidTV.apk` from the
