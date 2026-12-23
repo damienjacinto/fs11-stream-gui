@@ -149,8 +149,8 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
 @Composable
 private fun FavoritesGrid(state: LazyGridState, onOpen: (Title) -> Unit) {
     val favorites = LocalContext.current.favorites
-    // A title removed here stays, without its star, until the user leaves the
-    // tab: the selection does not jump, and a mistake can be undone
+    // A title removed after opening it here stays, without its star, until the
+    // user leaves the tab: the selection does not jump, and a mistake can be undone
     val titles = remember { favorites.titles }
     TitleGrid(titles, state, onOpen, message = if (titles.isEmpty()) R.string.no_favorites else null)
 }
@@ -200,7 +200,7 @@ private fun TitleGrid(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         items(titles, key = { it.id }) { title ->
-            TitleCard(title, title in favorites, onClick = { onOpen(title) }, onHold = { favorites.toggle(title) })
+            TitleCard(title, title in favorites, onClick = { onOpen(title) })
         }
         if (message != null) {
             item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
@@ -222,11 +222,10 @@ private fun TitleGrid(
 }
 
 @Composable
-private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit, onHold: () -> Unit) {
+private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
-        onLongClick = onHold,
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, MaterialTheme.colorScheme.border), shape = shape)),

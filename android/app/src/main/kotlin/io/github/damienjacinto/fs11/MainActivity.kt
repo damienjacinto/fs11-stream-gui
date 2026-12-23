@@ -15,6 +15,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun open(title: Title) {
-        startActivity(if (title.isSeries) SeriesActivity.intent(this, title) else PlayerActivity.intent(this, title.id))
+        startActivity(if (title.isSeries) SeriesActivity.intent(this, title) else PlayerActivity.intent(this, title))
     }
 }

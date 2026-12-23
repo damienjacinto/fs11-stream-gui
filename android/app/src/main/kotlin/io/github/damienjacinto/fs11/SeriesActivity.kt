@@ -21,7 +21,7 @@ class SeriesActivity : ComponentActivity() {
         setContent {
             Fs11Theme {
                 SeriesScreen(model, onPlay = { season, version, episode ->
-                    startActivity(PlayerActivity.intent(this, season.id, version, episode.number))
+                    startActivity(PlayerActivity.intent(this, season, version, episode.number))
                 })
             }
         }

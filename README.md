@@ -200,7 +200,7 @@ the lists, the search and the episodes, and plays videos from Vidzy, then from U
 In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
 audio and subtitles. An unfinished video resumes where it was left.
 
-Holding OK on a poster adds it to the favorites, or removes it. The settings have the language, the
+The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the
 player to try first, the automatic backup, the site address and a reset of the favorites. Favorites
 and settings are separate from the desktop app's.
 

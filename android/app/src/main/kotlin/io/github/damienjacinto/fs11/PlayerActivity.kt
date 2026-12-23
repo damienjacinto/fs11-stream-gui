@@ -8,6 +8,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
@@ -55,7 +57,8 @@ class PlayerActivity : ComponentActivity() {
     private var skipTo: Long? = null // where the remote is skipping to
     private var skipping: Job? = null
     private var hidingTime: Job? = null
-    private lateinit var id: String
+    private lateinit var title: Title // the film, or the season of the episode
+    private val id get() = title.id
     private var version: Version? = null // for an episode
     private var episode = 0
     private var position = C.TIME_UNSET // where to start or resume
@@ -80,10 +83,33 @@ class PlayerActivity : ComponentActivity() {
         playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { hideControls.isEnabled = it == View.VISIBLE },
         )
-        id = requireNotNull(intent.getStringExtra(EXTRA_ID))
         version = intent.getStringExtra(EXTRA_VERSION)?.let(Version::valueOf)
+        title = Title(
+            id = requireNotNull(intent.getStringExtra(EXTRA_ID)),
+            name = intent.getStringExtra(EXTRA_NAME).orEmpty(),
+            poster = intent.getStringExtra(EXTRA_POSTER),
+            isSeries = version != null,
+        )
+        addFavoriteButton()
         episode = intent.getIntExtra(EXTRA_EPISODE, 0)
         position = savedInstanceState?.getLong(STATE_POSITION, C.TIME_UNSET) ?: progress[video] ?: C.TIME_UNSET
+    }
+
+    private fun addFavoriteButton() {
+        val buttons = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls)
+        val button = layoutInflater.inflate(R.layout.favorite_button, buttons, false) as ImageButton
+        fun show() {
+            val isFavorite = title in favorites
+            button.setImageResource(if (isFavorite) R.drawable.star else R.drawable.star_outline)
+            button.contentDescription = getString(if (isFavorite) R.string.remove_favorite else R.string.add_favorite)
+        }
+        button.setOnClickListener {
+            favorites.toggle(title)
+            show()
+            playerView.showController() // for a few more seconds
+        }
+        show()
+        buttons.addView(button, 0)
     }
 
     /** What [progress] knows this video as: the same for all the versions of an episode. */
@@ -313,6 +339,8 @@ class PlayerActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_ID = "id"
+        private const val EXTRA_NAME = "name"
+        private const val EXTRA_POSTER = "poster"
         private const val EXTRA_VERSION = "version"
         private const val EXTRA_EPISODE = "episode"
         private const val STATE_POSITION = "position"
@@ -323,12 +351,14 @@ class PlayerActivity : ComponentActivity() {
         private const val START_TIMEOUT = 15_000L // ms
         private const val LAST_START_TIMEOUT = 30_000L // nothing else to try, so wait longer
 
-        /** To play the film with this number on the site. */
-        fun intent(context: Context, filmId: String): Intent =
-            Intent(context, PlayerActivity::class.java).putExtra(EXTRA_ID, filmId)
+        /** To play a film. */
+        fun intent(context: Context, film: Title): Intent = Intent(context, PlayerActivity::class.java)
+            .putExtra(EXTRA_ID, film.id)
+            .putExtra(EXTRA_NAME, film.name)
+            .putExtra(EXTRA_POSTER, film.poster)
 
-        /** To play an episode of the season with this number on the site. */
-        fun intent(context: Context, seasonId: String, version: Version, episode: Int): Intent =
-            intent(context, seasonId).putExtra(EXTRA_VERSION, version.name).putExtra(EXTRA_EPISODE, episode)
+        /** To play an episode of a season. */
+        fun intent(context: Context, season: Title, version: Version, episode: Int): Intent =
+            intent(context, season).putExtra(EXTRA_VERSION, version.name).putExtra(EXTRA_EPISODE, episode)
     }
 }
