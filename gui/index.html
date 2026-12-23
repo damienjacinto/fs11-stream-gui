@@ -2143,6 +2143,11 @@
       const args = [
         "--plugin-dir", PLUGIN_DIR,
         "--http-timeout", "10",
+        // The servers are slow at times: load far ahead of the player
+        // (this size is for the picture and for each sound track)
+        "--ringbuffer-size", "64M",
+        "--stream-segment-threads", "2",
+        "--stream-segment-attempts", "5",
         ...(isTvMode() ? ["--player-args=--fullscreen"] : []),
         ...(episode ? ["--fs11-version", episode.version, "--fs11-episode", String(episode.number)] : []),
         url,
