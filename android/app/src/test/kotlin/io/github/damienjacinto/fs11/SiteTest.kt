@@ -151,6 +151,29 @@ class SiteTest {
     }
 
     @Test
+    fun `details are read from the pages of films and series`() {
+        val film = """<h1>A <span class="release_date"> - <a>2026</a></span></h1>
+            <div class="facts"><span class="certification">-16</span> - <span class="genres"><a>Crime</a>, <a>Action</a></span>
+            <span class="runtime">- 1h30</span></div>
+            <div class="fdesc"><p class="desc-text">Advertisement</p> L&#039;histoire.  Fin. </div>
+            <ul class="flist"><li><span>Titre Original:</span> A</li><li><span>Réalisateur:</span> <a>R</a></li>
+            <li><span>Acteurs:</span> <a>B</a>, <a>C</a></li></ul>"""
+        assertEquals(
+            Details("L'histoire. Fin.", "2026", "1h30", "16", "Crime, Action", "R", "B, C"),
+            site("index.php?newsid=42" to film).details("42"),
+        )
+        val series = """<div class="facts"><span class="certification">-Non classé</span> - <span class="release">2024 -</span>
+            <span class="genres">Drame</span> - <span class="runtime"></span></div>
+            <div class="flist"><div class="fdesc"><p>Texte.</p></div></div>
+            <div class="flist"><ul><li><span>Avec :</span> <a>B</a></li></ul></div>"""
+        assertEquals(
+            Details("Texte.", "2024", "", "", "Drame", "", "B"),
+            site("index.php?newsid=42" to series).details("42"),
+        )
+        assertThrows(IOException::class.java) { site("index.php?newsid=42" to "Just a moment").details("42") }
+    }
+
+    @Test
     fun `an answer that is not JSON is an error`() {
         assertThrows(IOException::class.java) { embeds("<html>Just a moment</html>") }
     }

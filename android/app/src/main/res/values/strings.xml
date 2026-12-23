@@ -40,6 +40,13 @@
     <string name="cancel">Cancel</string>
     <string name="language">Language</string>
     <string name="default_order">Default order</string>
+    <string name="info">Film and series info</string>
+    <string name="info_hint">Shows 5 titles per row, and details of the selected one on the right.</string>
+    <string name="info_error">The details could not be loaded.</string>
+    <string name="minimum_age">%1$s+</string>
+    <string name="no_description">No description.</string>
+    <string name="director">Director: %1$s</string>
+    <string name="cast">Cast: %1$s</string>
     <string name="first_player">First player</string>
     <string name="backup">Automatic backup</string>
     <string name="backup_hint">Tries the other player when one does not work.</string>

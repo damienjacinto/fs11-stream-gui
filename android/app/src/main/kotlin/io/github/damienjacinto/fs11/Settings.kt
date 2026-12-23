@@ -33,6 +33,10 @@ class Settings(private val saved: SharedPreferences) {
     var backup by mutableStateOf(saved.getBoolean(BACKUP, true))
         private set
 
+    /** Whether the lists show the details of the title selected. */
+    var showInfo by mutableStateOf(saved.getBoolean(SHOW_INFO, false))
+        private set
+
     fun choose(value: Language) {
         language = value
         saved.edit { putString(LANGUAGE, value.name) }
@@ -53,6 +57,11 @@ class Settings(private val saved: SharedPreferences) {
         saved.edit { putBoolean(BACKUP, value) }
     }
 
+    fun chooseInfo(value: Boolean) {
+        showInfo = value
+        saved.edit { putBoolean(SHOW_INFO, value) }
+    }
+
     private inline fun <reified T : Enum<T>> read(key: String, default: T): T {
         val name = saved.getString(key, null)
         return enumValues<T>().find { it.name == name } ?: default
@@ -63,6 +72,7 @@ class Settings(private val saved: SharedPreferences) {
         const val DEFAULT_ORDER = "default_order"
         const val FIRST_PLAYER = "first_player"
         const val BACKUP = "backup"
+        const val SHOW_INFO = "show_info"
     }
 }
 

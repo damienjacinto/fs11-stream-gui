@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -71,6 +72,7 @@ import kotlin.math.roundToInt
 
 private val STAR = Color(0xFFFFD43B)
 private const val ROWS = 2 // of titles on screen
+private const val COLUMNS_WITH_INFO = 5
 private val GAP = 16.dp // between titles
 private val NAME_PADDING = 8.dp
 
@@ -251,12 +253,17 @@ private fun TitleGrid(
     onRetry: (() -> Unit)? = null,
 ) {
     val favorites = LocalContext.current.favorites
+    val showInfo = LocalContext.current.settings.showInfo
+    var selected by remember { mutableStateOf<Title?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = EDGE_Y - GAP).clipToBounds()) {
         val height = (maxHeight - GAP * (ROWS + 1)) / ROWS
         val nameHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() * 2 } + NAME_PADDING * 2
         // As many columns as it takes for posters of about 2:3
         val width = (height - nameHeight) * 2 / 3
-        val columns = ((maxWidth - EDGE_X * 2 + GAP) / (width + GAP)).roundToInt().coerceAtLeast(1)
+        val columns = if (showInfo) COLUMNS_WITH_INFO else {
+            ((maxWidth - EDGE_X * 2 + GAP) / (width + GAP)).roundToInt().coerceAtLeast(1)
+        }
+        val gridWidth = if (showInfo) EDGE_X + (width + GAP) * columns else maxWidth
         // The grid goes slightly beyond what is shown, into the rows before and
         // after: up and down only keep the column if the next row is there already
         val hidden = 2.dp
@@ -266,13 +273,18 @@ private fun TitleGrid(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = state,
-                modifier = Modifier.fillMaxWidth().requiredHeight(maxHeight + hidden * 2).focusRestorer(),
-                contentPadding = PaddingValues(horizontal = EDGE_X, vertical = margin),
+                modifier = Modifier.width(gridWidth).requiredHeight(maxHeight + hidden * 2).focusRestorer(),
+                contentPadding = PaddingValues(EDGE_X, margin, if (showInfo) GAP else EDGE_X, margin),
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 verticalArrangement = Arrangement.spacedBy(GAP),
             ) {
                 items(titles, key = { it.id }) { title ->
-                    TitleCard(title, title in favorites, onClick = { onOpen(title) }, Modifier.height(height))
+                    TitleCard(
+                        title,
+                        title in favorites,
+                        onClick = { onOpen(title) },
+                        modifier = Modifier.height(height).onFocusChanged { if (it.isFocused) selected = title },
+                    )
                 }
                 if (message != null) {
                     item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
@@ -291,6 +303,10 @@ private fun TitleGrid(
                     }
                 }
             }
+        }
+        val described = selected ?: titles.firstOrNull()
+        if (showInfo && described != null) {
+            InfoPanel(described, Modifier.fillMaxSize().padding(start = gridWidth + GAP, end = EDGE_X, top = GAP, bottom = GAP))
         }
     }
 }
