@@ -37,6 +37,10 @@ Usage:
 
     streamlink --plugin-dir <dir> --fs11-episode 3 "https://fs11.site/15141697" best
 
+The site changes domain now and then (the current one is on https://fstream.info).
+fs<NUMBER>.<TLD> domains are recognised; for any other one, use the fs11 scheme:
+    streamlink --plugin-dir <dir> "fs11://other-domain.example/15141697" best
+
 Plugin options:
     --fs11-version   films: default|vostfr|vff|vfq, series: default|vf|vostfr|vo
     --fs11-episode   episode number, for series (default: first available)
@@ -67,11 +71,12 @@ SIGN_PARAMS = ("s", "e")
 
 @pluginmatcher(
     re.compile(
-        r"https?://(?:\w+\.)?fs11\.site/"
+        r"(?:https?://(?:\w+\.)?fs\d+\.[a-z]+|fs11://(?:[a-z0-9-]+\.)+[a-z0-9-]+)/"
         r"(?:(?P<id>\d+)-[^/]+\.html"  # full slug page: 15141140-klara-et-le-soleil.html
         r"|index\.php\?newsid=(?P<id2>\d+)"  # newsid link: index.php?newsid=15141140
         r"|(?P<id3>\d+))"  # bare newsid: 15141140
         r"(?:[/?&].*)?$",
+        re.IGNORECASE,
     ),
 )
 @pluginargument(
@@ -95,8 +100,8 @@ SIGN_PARAMS = ("s", "e")
 class Fs11(Plugin):
     """fs11.site film or series page: resolve the Vidzy HLS stream."""
 
-    API_URL = "https://fs11.site/engine/ajax/film_api.php"
-    EPISODES_URL = "https://fs11.site/ep-data.php"
+    API_PATH = "/engine/ajax/film_api.php"
+    EPISODES_PATH = "/ep-data.php"
 
     # Series version preference order for "default"
     SERIES_VERSIONS: ClassVar[list[str]] = ["vf", "vostfr", "vo"]
@@ -111,6 +116,11 @@ class Fs11(Plugin):
         re.IGNORECASE,
     )
 
+    @property
+    def _site(self) -> str:
+        """Origin of the site, on whichever domain the given URL uses."""
+        return f"https://{urlparse(self.url).netloc}"
+
     def _get_streams(self):
         # The matcher captures the newsid under one of several group names
         # depending on the URL form (slug page, newsid link, or bare id).
@@ -123,7 +133,7 @@ class Fs11(Plugin):
         provider_pref = (self.options.get("provider") or "auto").lower()
 
         # 1. Fetch the player API; series have no players there
-        players = self._fetch_json(self.API_URL, newsid).get("players") or {}
+        players = self._fetch_json(self.API_PATH, newsid).get("players") or {}
         if not players:
             players = self._get_episode_players(newsid, version)
         elif self.options.get("episode") is not None:
@@ -161,14 +171,14 @@ class Fs11(Plugin):
         self.logger.error("No playable stream found on any provider")
         return None
 
-    def _fetch_json(self, url: str, newsid: str) -> dict:
-        name = url.rsplit("/", 1)[-1]
+    def _fetch_json(self, path: str, newsid: str) -> dict:
+        name = path.rsplit("/", 1)[-1]
         try:
             res = self.session.http.get(
-                url,
+                f"{self._site}{path}",
                 params={"id": newsid},
                 headers={
-                    "Referer": self.url,
+                    "Referer": f"{self._site}/{newsid}",
                     "X-Requested-With": "XMLHttpRequest",
                 },
                 exception=PluginError,
@@ -181,7 +191,7 @@ class Fs11(Plugin):
 
     def _get_episode_players(self, newsid: str, version: str) -> dict:
         """Return one episode's players, in the same shape as film_api.php."""
-        data = self._fetch_json(self.EPISODES_URL, newsid)
+        data = self._fetch_json(self.EPISODES_PATH, newsid)
         available = {v: data[v] for v in self.SERIES_VERSIONS if data.get(v)}
         if not available:
             raise PluginError("No players found: this title has no film or episode links yet")
@@ -222,7 +232,7 @@ class Fs11(Plugin):
         """Extract the signed HLS master playlist from a Vidzy embed page."""
         res = self.session.http.get(
             embed_url,
-            headers={"Referer": "https://fs11.site/"},
+            headers={"Referer": f"{self._site}/"},
             exception=PluginError,
         )
         html = res.text

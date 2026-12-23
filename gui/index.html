@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>FS11 Stream GUI</title>
@@ -154,6 +154,70 @@
     }
     #picker .episodes { overflow-y: auto; display: flex; flex-direction: column; gap: 0.375rem; }
     #picker .episode { text-align: left; padding: 0.625rem 0.875rem; flex-shrink: 0; }
+    /* Settings share the picker's overlay */
+    /* Same size on every tab, so that switching does not move anything */
+    #picker form { max-width: 45rem; height: min(100%, 36rem); }
+    #picker .tabs {
+      display: flex;
+      flex-shrink: 0;
+      gap: 1.5rem;
+      margin: 0 -1rem;
+      padding: 0 1rem;
+      border-bottom: 1px solid #0f3460;
+    }
+    #picker .tabs button {
+      margin-bottom: -1px; /* the underline covers the divider */
+      padding: 0.5rem 0.125rem;
+      border: 0;
+      border-bottom: 0.1875rem solid transparent;
+      background: none;
+      color: #9bb;
+      font: inherit;
+      font-size: 0.9375rem;
+      cursor: pointer;
+    }
+    #picker .tabs button:hover { color: #eee; }
+    #picker .tabs button.active { color: #fff; font-weight: 600; border-bottom-color: #e94560; }
+    #picker .tab {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 0.75rem;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 0.375rem;
+      margin: -0.375rem; /* the padding is only room for the focus outline */
+    }
+    #picker .tab > * { flex-shrink: 0; }
+    #picker .tab[hidden] { display: none; }
+    #picker .log {
+      flex: 1 1 8rem;
+      min-height: 8rem;
+      overflow-y: auto;
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.375rem;
+      border: 1px solid #0f3460;
+      background: #1a1a2e;
+      font: 0.75rem/1.5 ui-monospace, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      user-select: text;
+    }
+    #picker .log .ERROR { color: #ff6b6b; }
+    #picker .log .WARN { color: #ffd43b; }
+    #picker .log .DEBUG { color: #789; }
+    #picker label { font-size: 0.875rem; }
+    #picker input {
+      padding: 0.5rem 0.75rem;
+      border-radius: 0.375rem;
+      border: 1px solid #0f3460;
+      background: #1a1a2e;
+      color: #eee;
+      font-size: 0.875rem;
+    }
+    #picker .note { font-size: 0.8125rem; color: #9bb; }
+    #picker .note.error { color: #ff6b6b; }
+    #picker .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     /* Keyboard / remote focus: must be obvious from across a room */
     :focus { outline: none; }
     :focus-visible { outline: 0.1875rem solid #fff; outline-offset: 0.125rem; }
@@ -171,24 +235,29 @@
     html.tv #status { font-size: 1rem; }
     html.tv .card .title { font-size: 1rem; }
     html.tv .card .meta { display: none; }
-    html.tv .nav-btn, html.tv #search-box { font-size: 1.125rem; }
+    html.tv .nav-btn, html.tv #search-box, html.tv #picker input { font-size: 1.125rem; }
     html.tv #picker .panel { max-width: 45rem; }
+    html.tv #picker form { max-width: 60rem; height: min(100%, 42rem); }
+    html.tv #picker .tabs button { font-size: 1.25rem; }
+    html.tv #picker .log { font-size: 0.875rem; }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
   <header>
     <h1>FS11 Stream</h1>
-    <button class="nav-btn cat-btn active" data-cat="top-film">Films</button>
-    <button class="nav-btn cat-btn" data-cat="sries-du-moment">Séries</button>
-    <button class="nav-btn cat-btn" data-cat="top-serie">Top Séries</button>
-    <input id="search-box" type="text" placeholder="Rechercher un film ou une série...">
-    <button id="tv-btn" class="nav-btn" aria-pressed="false" title="F11 ou Alt+Entrée">Mode TV</button>
+    <button class="nav-btn cat-btn active" data-cat="top-film" data-i18n="films">Films</button>
+    <button class="nav-btn cat-btn" data-cat="sries-du-moment" data-i18n="series">Series</button>
+    <button class="nav-btn cat-btn" data-cat="top-serie" data-i18n="topSeries">Top Series</button>
+    <input id="search-box" type="text" data-i18n-placeholder="searchPlaceholder">
+    <button id="tv-btn" class="nav-btn" aria-pressed="false" data-i18n="tvMode" data-i18n-title="tvModeKeys">TV mode</button>
+    <button id="settings-btn" class="nav-btn" data-i18n="settings">Settings</button>
   </header>
-  <div id="status" role="status">Chargement…</div>
+  <div id="status" role="status"></div>
   <div id="grid"></div>
   <div id="picker" hidden></div>
 
+  <script src="messages.js"></script>
   <script>
     "use strict";
     const { spawn } = require("child_process");
@@ -197,10 +266,133 @@
     const path = require("path");
     const fs = require("fs");
 
+    // --- Data folder -------------------------------------------------------
+    // Everything the app writes goes to one DATA_NAME folder: settings, logs
+    // and the browser profile. It is next to the app, unless the user chose
+    // another place, which is then recorded in the default folder's settings.
+    //
+    // NW.js opens the profile before this page runs, at the relative path in
+    // package.json, so its place depends on the folder the app starts in. If
+    // that is the wrong one, the app starts itself again from the right one.
+    const DATA_NAME = "fs11-data";
+    const startupMessages = []; // logged once the log file is known
+
+    // The app itself, and the folder that contains it
+    const APP = (() => {
+      const exe = process.execPath;
+      const bundle = /^(.*?\.app)\//.exec(exe); // macOS: exe is a helper inside it
+      const source = exe.split(/[\\/]node_modules[\\/]/); // run with `npx nw gui/`
+      return {
+        bundle: bundle && source.length === 1 ? bundle[1] : null,
+        exe: bundle ? path.join(bundle[1], "Contents", "MacOS", "nwjs") : exe,
+        args: source.length > 1 ? [process.cwd()] : [],
+        folder: source.length > 1 ? source[0] : path.dirname(bundle ? bundle[1] : exe),
+      };
+    })();
+
+    // Create the data folder in `parent` and check it can be written to.
+    // Returns its path; throws if that is not possible.
+    function prepareDataDir(parent) {
+      const dir = path.join(parent, DATA_NAME);
+      fs.mkdirSync(path.join(dir, "logs"), { recursive: true });
+      const probe = path.join(dir, `.write-test-${process.pid}`);
+      fs.writeFileSync(probe, "");
+      fs.unlinkSync(probe);
+      return dir;
+    }
+
+    function readSettings(dir) {
+      try {
+        const data = JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
+        return data && typeof data === "object" ? data : {};
+      } catch (err) {
+        if (err.code !== "ENOENT") startupMessages.push(["ERROR", `Cannot read settings in ${dir}: ${err.message}`]);
+        return {};
+      }
+    }
+
+    function writeSettings(dir, data) {
+      const file = path.join(dir, "settings.json");
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2) + "\n");
+      fs.renameSync(`${file}.tmp`, file); // never leaves a half-written file
+    }
+
+    const PROFILE_DIR = path.dirname(nw.App.dataPath);
+    let dataProblem = null; // arguments for t(), shown once the page is ready
+    let defaultDataDir;
+    try {
+      defaultDataDir = prepareDataDir(APP.folder);
+    } catch (err) {
+      // The app's folder is read-only: stay where NW.js put the profile
+      defaultDataDir = path.basename(PROFILE_DIR) === "profile" ? path.dirname(PROFILE_DIR) : PROFILE_DIR;
+      fs.mkdirSync(path.join(defaultDataDir, "logs"), { recursive: true });
+      dataProblem = ["folderReadOnly", { folder: APP.folder, used: defaultDataDir }];
+      startupMessages.push(["ERROR", `App folder not writable: ${err.message}`]);
+    }
+    // Folder chosen by the user to hold DATA_NAME, or "" for the default
+    const customFolder = String(readSettings(defaultDataDir).dataFolder || "");
+    let DATA_DIR = defaultDataDir;
+    if (customFolder) {
+      try {
+        DATA_DIR = prepareDataDir(customFolder);
+      } catch (err) {
+        dataProblem = ["folderMissing", { folder: customFolder }];
+        startupMessages.push(["ERROR", `Data folder not usable: ${err.message}`]);
+      }
+    }
+
+    // Start the app again with its data in `dataDir`, and quit this one.
+    function relaunch(dataDir) {
+      const cwd = path.dirname(dataDir);
+      const failed = (reason) => {
+        log("ERROR", `Relaunch failed: ${reason}`);
+        nw.Window.get().show();
+      };
+      if (APP.bundle) {
+        // When a macOS app quits, the system ends all the processes it
+        // started, so `open` must do it. Our launcher script reads FS11_START_IN.
+        const child = spawn("/usr/bin/open", [
+          "-n", "--env", `FS11_START_IN=${cwd}`, "--env", "FS11_RELAUNCHED=1", APP.bundle,
+        ], { stdio: "ignore" });
+        child.on("error", (err) => failed(err.message));
+        child.on("exit", (code) => (code === 0 ? nw.App.quit() : failed(`open exited with code ${code}`)));
+        return;
+      }
+      const child = spawn(APP.exe, APP.args, {
+        cwd,
+        detached: true,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          PWD: cwd,
+          FS11_RELAUNCHED: "1",
+          BREAKPAD_DUMP_LOCATION: path.join(dataDir, "crash"),
+        },
+      });
+      child.on("error", (err) => failed(err.message));
+      child.on("spawn", () => {
+        child.unref();
+        nw.App.quit();
+      });
+    }
+
+    function sameDir(a, b) {
+      try {
+        return fs.realpathSync.native(a) === fs.realpathSync.native(b);
+      } catch {
+        return false;
+      }
+    }
+
+    const profileMisplaced = path.basename(DATA_DIR) === DATA_NAME
+      && !sameDir(PROFILE_DIR, path.join(DATA_DIR, "profile"));
+    const RELAUNCHING = profileMisplaced && !process.env.FS11_RELAUNCHED;
+
     // --- Logging -----------------------------------------------------------
-    // Write a log file to the user's home dir so issues on any platform
-    // (especially Windows) can be diagnosed after the fact.
-    const LOG_FILE = path.join(os.homedir(), "fs11-gui.log");
+    // Kept in a file so issues on any platform (especially Windows) can be
+    // diagnosed after the fact.
+    const LOG_DIR = path.join(DATA_DIR, "logs");
+    const LOG_FILE = path.join(LOG_DIR, "fs11-gui.log");
 
     function log(level, msg) {
       const line = `[${new Date().toISOString()}] [${level}] ${msg}`;
@@ -216,7 +408,61 @@
     }
 
     log("INFO", `App starting | platform=${process.platform} arch=${process.arch} node=${process.versions.node} nw=${process.versions["nwjs"] || "?"}`);
-    log("INFO", `Log file: ${LOG_FILE}`);
+    log("INFO", `Data folder: ${DATA_DIR} | profile: ${PROFILE_DIR}`);
+    for (const [level, msg] of startupMessages) log(level, msg);
+    if (RELAUNCHING) {
+      log("INFO", "Profile is elsewhere, starting again from the data folder");
+      relaunch(DATA_DIR);
+      throw new Error("Relaunching"); // run nothing more in this instance
+    }
+    if (profileMisplaced) log("ERROR", "Profile is still elsewhere after a relaunch");
+    nw.Window.get().show(); // hidden until now, see package.json
+
+    // Settings that follow the data folder
+    const settings = readSettings(DATA_DIR);
+    function saveSetting(key, value) {
+      settings[key] = value;
+      try {
+        writeSettings(DATA_DIR, settings);
+      } catch (err) {
+        log("ERROR", `Cannot save settings: ${err.message}`);
+        setStatus(t("settingsNotSaved", { error: err.message }), "error");
+      }
+    }
+
+    // --- Language ----------------------------------------------------------
+    // Texts are in messages.js. Elements with data-i18n (or -placeholder or
+    // -title) get theirs from translate(), also when the language changes.
+    let language = Object.hasOwn(MESSAGES, settings.language) ? settings.language : "en";
+
+    function t(key, values = {}) {
+      const text = MESSAGES[language][key] || MESSAGES.en[key] || key;
+      return text.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    }
+
+    // Titles come from the site in French; only "Saison N" can be translated.
+    function displayTitle(title) {
+      return (title || t("untitled")).replace(/\bsaison\s+(\d+)/i, (match, number) => t("season", { number }));
+    }
+
+    function translate(root) {
+      for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+      for (const el of root.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
+      for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
+      for (const el of root.querySelectorAll("[data-title]")) el.textContent = displayTitle(el.dataset.title);
+    }
+
+    function setLanguage(code) {
+      language = code;
+      saveSetting("language", code);
+      log("INFO", `Language: ${code}`);
+      document.documentElement.lang = code;
+      translate(document);
+      setStatus(t("languageChanged"), "success");
+    }
+
+    document.documentElement.lang = language;
+    translate(document);
 
     // Global error handlers so crashes are captured in the log
     process.on("uncaughtException", (err) => {
@@ -269,11 +515,49 @@
     const STREAMLINK = "streamlink";
     const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-    // Category -> fs11.site listing URL
+    // --- Site domain -------------------------------------------------------
+    // The site changes domain now and then and announces the current one on
+    // DOMAIN_SOURCE. That is the default, unless the user sets another domain.
+    const DOMAIN_SOURCE = "https://fstream.info/";
+    let domainOverride = parseDomain(String(settings.domainOverride || ""));
+    // Last one announced, for when DOMAIN_SOURCE cannot be reached
+    let defaultDomain = parseDomain(String(settings.defaultDomain || "")) || "fs11.site";
+
+    // The host name in a domain or URL, or null if there is no valid one.
+    function parseDomain(text) {
+      const value = text.trim();
+      try {
+        const { hostname } = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+        return /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(hostname) ? hostname : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function siteDomain() {
+      return domainOverride || defaultDomain;
+    }
+
+    function siteUrl(pathAndQuery) {
+      return `https://${siteDomain()}${pathAndQuery}`;
+    }
+
+    // Read the announced domain. Throws if it cannot be found.
+    async function refreshDefaultDomain() {
+      const html = await fetchHtml(DOMAIN_SOURCE, { timeout: 8000 });
+      const link = new DOMParser().parseFromString(html, "text/html").getElementById("mainUrl");
+      const domain = parseDomain((link && link.getAttribute("href")) || "");
+      if (!domain) throw new Error(t("domainNotFound", { url: DOMAIN_SOURCE }));
+      log("INFO", `Default domain: ${domain} (was ${defaultDomain})`);
+      defaultDomain = domain;
+      saveSetting("defaultDomain", domain);
+    }
+
+    // Path of the first page of each category
     const CATEGORIES = {
-      "top-film": "https://fs11.site/index.php?do=cat&category=top-film",
-      "sries-du-moment": "https://fs11.site/index.php?do=cat&category=sries-du-moment",
-      "top-serie": "https://fs11.site/s-tv/",
+      "top-film": "/index.php?do=cat&category=top-film",
+      "sries-du-moment": "/index.php?do=cat&category=sries-du-moment",
+      "top-serie": "/s-tv/",
     };
 
     // Same slugs as CATEGORIES, in the paged form the site links to.
@@ -284,8 +568,8 @@
     };
 
     function categoryPageUrl(cat, page) {
-      if (page === 1) return CATEGORIES[cat];
-      return `https://fs11.site/index.php?cstart=${page}&do=cat&category=${CATEGORY_SLUGS[cat]}`;
+      if (page === 1) return siteUrl(CATEGORIES[cat]);
+      return siteUrl(`/index.php?cstart=${page}&do=cat&category=${CATEGORY_SLUGS[cat]}`);
     }
 
     // Whether a listing page links to any page after `page`.
@@ -301,14 +585,14 @@
     const zlib = require("zlib");
 
     // Pass `form` (an object) to send a urlencoded POST instead of a GET.
-    function fetchHtml(url, { form = null, redirectsLeft = 5 } = {}) {
+    function fetchHtml(url, { form = null, redirectsLeft = 5, timeout = 15000 } = {}) {
       const body = form ? new URLSearchParams(form).toString() : null;
       return new Promise((resolve, reject) => {
         if (redirectsLeft <= 0) {
           log("ERROR", "Too many redirects");
           return reject(new Error("Too many redirects"));
         }
-        setStatus(`Connexion à ${url}…`);
+        setStatus(t("connecting", { url }));
         log("DEBUG", `fetchHtml: ${url} (redirects left: ${redirectsLeft})`);
         const req = https.request(url, {
           method: body === null ? "GET" : "POST",
@@ -323,16 +607,16 @@
               "Content-Length": Buffer.byteLength(body),
             }),
           },
-          timeout: 15000,
+          timeout,
         }, (res) => {
-          setStatus(`Réponse HTTP ${res.statusCode}…`);
+          setStatus(t("httpResponse", { code: res.statusCode }));
           log("DEBUG", `Response: HTTP ${res.statusCode} for ${url}`);
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
             // Follow redirect (may be relative)
             const nextUrl = new URL(res.headers.location, url).href;
             log("DEBUG", `Redirect to: ${nextUrl}`);
             res.resume(); // discard body
-            return resolve(fetchHtml(nextUrl, { redirectsLeft: redirectsLeft - 1 }));
+            return resolve(fetchHtml(nextUrl, { redirectsLeft: redirectsLeft - 1, timeout }));
           }
           if (res.statusCode !== 200) {
             res.resume();
@@ -343,7 +627,7 @@
           res.on("data", (c) => chunks.push(c));
           res.on("end", () => {
             const buf = Buffer.concat(chunks);
-            setStatus(`Réponse reçue (${buf.length} octets), décompression…`);
+            setStatus(t("received", { bytes: buf.length }));
             // Handle compressed responses (server may ignore Accept-Encoding)
             const encoding = res.headers["content-encoding"] || "";
             let html;
@@ -369,8 +653,8 @@
           });
         });
         req.on("timeout", () => {
-          log("ERROR", `Timeout (15s) fetching ${url}`);
-          req.destroy(new Error(`Timeout (15s) fetching ${url}`));
+          log("ERROR", `Timeout (${timeout / 1000}s) fetching ${url}`);
+          req.destroy(new Error(`Timeout (${timeout / 1000}s) fetching ${url}`));
         });
         req.on("error", (err) => {
           log("ERROR", `Request error: ${err && err.stack ? err.stack : err}`);
@@ -407,7 +691,6 @@
           id,
           title: decodeEntities(m[2] || "").replace(/\s+/g, " ").trim(),
           poster: m[3],
-          url: `https://fs11.site/${id}`,
           series,
         });
       }
@@ -429,7 +712,6 @@
           id: m[1],
           title: title.replace(/\s+/g, " ").trim(),
           poster: /^https:\/\//.test(poster || "") ? poster : "",
-          url: `https://fs11.site/${m[1]}`,
           series,
         });
       };
@@ -463,7 +745,8 @@
       gridEl.innerHTML = "";
       gridEl.scrollTop = 0;
       if (!cards.length) {
-        gridEl.innerHTML = '<div class="loading">Aucun film trouvé.</div>';
+        gridEl.innerHTML = '<div class="loading" data-i18n="noTitles"></div>';
+        translate(gridEl);
         return;
       }
       appendCards(cards);
@@ -482,7 +765,8 @@
         img.src = card.poster;
         const title = document.createElement("div");
         title.className = "title";
-        title.textContent = card.title || "Sans titre";
+        title.dataset.title = card.title || "";
+        title.textContent = displayTitle(card.title);
         const meta = document.createElement("div");
         meta.className = "meta";
         meta.textContent = `#${card.id}`;
@@ -496,7 +780,8 @@
     }
 
     function showLoading() {
-      gridEl.innerHTML = '<div class="loading"><div class="spinner"></div>Chargement…</div>';
+      gridEl.innerHTML = '<div class="loading"><div class="spinner"></div><span data-i18n="loading"></span></div>';
+      translate(gridEl);
     }
 
     // Each load takes a new number; a response is dropped if a newer load has
@@ -539,7 +824,8 @@
       current.failed = false;
       const footer = document.createElement("div");
       footer.className = "loading";
-      footer.innerHTML = '<div class="spinner"></div>Chargement…';
+      footer.innerHTML = '<div class="spinner"></div><span data-i18n="loading"></span>';
+      translate(footer);
       gridEl.appendChild(footer);
       log("INFO", `loadMore: page ${page}`);
       try {
@@ -557,11 +843,12 @@
       } catch (err) {
         if (current !== list) return;
         log("ERROR", `loadMore failed: ${err && err.stack ? err.stack : err}`);
-        setStatus("Erreur de chargement: " + err.message, "error");
+        setStatus(t("loadErrorDetails", { error: err.message }), "error");
         current.failed = true; // wait for a click instead of retrying in a loop
         const retry = document.createElement("button");
         retry.className = "nav-btn retry";
-        retry.textContent = "Erreur de chargement. Réessayer";
+        retry.dataset.i18n = "loadErrorRetry";
+        retry.textContent = t("loadErrorRetry");
         retry.addEventListener("click", () => {
           const focused = document.activeElement === retry;
           footer.remove();
@@ -583,9 +870,11 @@
       list = null;
       closePicker();
       showLoading();
-      setStatus("Chargement de la catégorie…");
+      setStatus(t("loadingCategory"));
       log("INFO", `loadCategory(${cat})`);
       try {
+        await domainReady;
+        if (load !== currentLoad) return;
         const url = categoryPageUrl(cat, 1);
         log("INFO", `Fetching: ${url}`);
         const html = await fetchHtml(url);
@@ -597,15 +886,10 @@
         if (cards.length === 0) {
           // Scraping returned no cards — the site layout may have changed
           // or we hit a bot-protection page. Show diagnostics.
-          setStatus(
-            `Aucun film trouvé (${html.length} octets reçus). ` +
-            "Le site a peut-être changé de structure ou bloque les requêtes.",
-            "error",
-          );
-          gridEl.innerHTML =
-            '<div class="loading">Aucun film trouvé.<br><small>' +
-            "Réponse: " + html.length + " octets" +
-            "</small></div>";
+          setStatus(t("noTitlesDetails", { bytes: html.length }), "error");
+          gridEl.innerHTML = '<div class="loading"><span data-i18n="noTitles"></span><br><small></small></div>';
+          translate(gridEl);
+          gridEl.querySelector("small").textContent = t("responseSize", { bytes: html.length });
           return;
         }
         startList(
@@ -614,13 +898,14 @@
             const pageHtml = await fetchHtml(categoryPageUrl(cat, page));
             return { cards: parseCards(pageHtml, series), hasMore: hasLaterPage(pageHtml, page) };
           },
-          (count) => `${count} élément(s) chargé(s).`,
+          (count) => t("itemsLoaded", { count }),
         );
       } catch (err) {
         if (load !== currentLoad) return;
         log("ERROR", `loadCategory failed: ${err && err.stack ? err.stack : err}`);
-        setStatus("Erreur de chargement: " + err.message, "error");
-        gridEl.innerHTML = '<div class="loading">Erreur de chargement.<br><small></small></div>';
+        setStatus(t("loadErrorDetails", { error: err.message }), "error");
+        gridEl.innerHTML = '<div class="loading"><span data-i18n="loadError"></span><br><small></small></div>';
+        translate(gridEl);
         gridEl.querySelector("small").textContent = err.message;
       }
     }
@@ -664,11 +949,11 @@
     // Every season of a series, `card` included, as cards in order. The site
     // keeps one entry per season; they share a tag, found with the metadata.
     async function fetchSeasons(card) {
-      const { meta } = JSON.parse(await fetchHtml(`https://fs11.site/engine/ajax/film_api.php?id=${card.id}`));
+      const { meta } = JSON.parse(await fetchHtml(siteUrl(`/engine/ajax/film_api.php?id=${card.id}`)));
       const tag = String((meta && meta.tagz) || "");
       if (!/^s-\d+$/.test(tag)) return [card];
       const others = JSON.parse(await fetchHtml(
-        `https://fs11.site/engine/ajax/get_seasons.php?serie_tag=${tag}&news_id=${card.id}`,
+        siteUrl(`/engine/ajax/get_seasons.php?serie_tag=${tag}&news_id=${card.id}`),
       ));
       const seasons = [card];
       for (const { id, title } of others) {
@@ -676,7 +961,6 @@
         seasons.push({
           id: String(id),
           title: decodeEntities(String(title || "")),
-          url: `https://fs11.site/${id}`,
           series: true,
         });
       }
@@ -703,17 +987,17 @@
       };
       const panel = make("div", "panel");
       const top = make("div", "top");
-      const close = make("button", "nav-btn", "Fermer");
+      const close = make("button", "nav-btn", t("close"));
       close.addEventListener("click", closePicker);
-      top.append(make("h2", "", card.title || "Sans titre"), close);
-      const body = make("div", "loading", "Chargement des épisodes…");
+      top.append(make("h2", "", displayTitle(card.title)), close);
+      const body = make("div", "loading", t("loadingEpisodes"));
       panel.append(top, body);
       pickerEl.appendChild(panel);
       pickerEl.style.top = `${gridEl.offsetTop}px`;
       pickerEl.hidden = false;
       gridEl.inert = true;
       close.focus();
-      log("INFO", `openPicker: ${card.url}`);
+      log("INFO", `openPicker: ${card.id}`);
 
       // Seasons are a bonus: never hold the episodes back for long
       const seasonsLoaded = knownSeasons || Promise.race([
@@ -728,7 +1012,7 @@
         const row = make("div", "versions seasons");
         for (const season of seasons) {
           const number = seasonNumber(season);
-          const button = make("button", "nav-btn", number === Infinity ? season.title : `Saison ${number}`);
+          const button = make("button", "nav-btn", number === Infinity ? season.title : t("season", { number }));
           button.classList.toggle("active", season.id === card.id);
           button.addEventListener("click", () => {
             if (season.id !== card.id) openPicker(season, seasons);
@@ -742,13 +1026,13 @@
 
       let versions;
       try {
-        versions = parseEpisodes(await fetchHtml(`https://fs11.site/ep-data.php?id=${card.id}`));
+        versions = parseEpisodes(await fetchHtml(siteUrl(`/ep-data.php?id=${card.id}`)));
       } catch (err) {
         if (load === pickerLoad && knownSeasons) showSeasons(knownSeasons);
         if (load !== pickerLoad) return;
         log("ERROR", `openPicker failed: ${err && err.stack ? err.stack : err}`);
-        setStatus("Erreur de chargement: " + err.message, "error");
-        body.textContent = "Impossible de charger les épisodes.";
+        setStatus(t("loadErrorDetails", { error: err.message }), "error");
+        body.textContent = t("episodesError");
         return;
       }
       const seasons = await seasonsLoaded;
@@ -757,11 +1041,11 @@
       log("INFO", `Seasons: ${seasons.length}`);
       log("INFO", `Episodes: ${versions.map((v) => `${v.version}=${v.episodes.length}`).join(" ") || "none"}`);
       if (!versions.length) {
-        setStatus("Aucun épisode disponible pour le moment.", "error");
-        body.textContent = "Aucun épisode disponible pour le moment.";
+        setStatus(t("noEpisodes"), "error");
+        body.textContent = t("noEpisodes");
         return;
       }
-      setStatus("Choisis un épisode.", "success");
+      setStatus(t("chooseEpisode"), "success");
 
       const tabs = make("div", "versions");
       const episodesEl = make("div", "episodes");
@@ -769,7 +1053,7 @@
         for (const other of tabs.children) other.classList.toggle("active", other === tab);
         episodesEl.textContent = "";
         for (const { number, title } of episodes) {
-          const button = make("button", "nav-btn episode", `Épisode ${number}${title ? ` - ${title}` : ""}`);
+          const button = make("button", "nav-btn episode", t("episode", { number }) + (title ? ` - ${title}` : ""));
           button.addEventListener("click", () => launchStream(card, { version, number }));
           episodesEl.appendChild(button);
         }
@@ -791,6 +1075,301 @@
     pickerEl.addEventListener("click", (e) => {
       if (e.target === pickerEl) closePicker();
     });
+
+    // --- Settings ----------------------------------------------------------
+    // Shown in the picker's overlay, which handles closing and navigation.
+    function openSettings() {
+      closePicker();
+      const load = pickerLoad;
+      pickerOpener = document.activeElement;
+      // Static markup only: this page has Node access
+      pickerEl.innerHTML = `
+        <form class="panel">
+          <div class="top">
+            <h2 data-i18n="settings"></h2>
+            <button type="button" class="nav-btn" data-action="close" data-i18n="close"></button>
+          </div>
+          <div class="tabs" role="tablist">
+            <button type="button" class="active" role="tab" aria-selected="true" data-show-tab="general" data-i18n="general"></button>
+            <button type="button" role="tab" aria-selected="false" data-show-tab="logs" data-i18n="logs"></button>
+          </div>
+          <div class="tab" data-tab="general">
+            <label data-i18n="language"></label>
+            <div class="versions" id="languages"></div>
+            <label for="domain-input" data-i18n="domainLabel"></label>
+            <input id="domain-input" type="text" spellcheck="false" autocomplete="off">
+            <div class="note" id="domain-note" role="status"></div>
+            <div class="actions">
+              <button type="button" class="nav-btn" data-action="reset" data-i18n="useDefault"></button>
+              <button type="button" class="nav-btn" data-action="refresh" data-i18n="refresh"></button>
+            </div>
+            <label for="folder-input" data-i18n="folderLabel"></label>
+            <input id="folder-input" type="text" spellcheck="false" autocomplete="off">
+            <div class="note" id="folder-note" role="status"></div>
+            <div class="actions">
+              <button type="button" class="nav-btn" data-action="browse" data-i18n="browse"></button>
+              <button type="button" class="nav-btn" data-action="show" data-i18n="openFolder"></button>
+            </div>
+            <div class="actions">
+              <button type="submit" class="nav-btn active" data-i18n="save"></button>
+            </div>
+          </div>
+          <div class="tab" data-tab="logs" hidden>
+            <div class="log" tabindex="0"></div>
+            <div class="note" id="log-note" role="status"></div>
+            <div class="actions">
+              <button type="button" class="nav-btn" data-action="errors" aria-pressed="false" data-i18n="errorsOnly"></button>
+              <button type="button" class="nav-btn" data-action="copy" data-i18n="copy"></button>
+              <button type="button" class="nav-btn" data-action="show-logs" data-i18n="openFolder"></button>
+            </div>
+          </div>
+        </form>`;
+      translate(pickerEl);
+      const form = pickerEl.querySelector("form");
+      const input = form.querySelector("#domain-input");
+      const note = form.querySelector("#domain-note");
+      const showNote = (msg = "", isError = false) => {
+        input.placeholder = defaultDomain;
+        note.textContent = msg || t("domainDefault", { domain: defaultDomain });
+        note.classList.toggle("error", isError);
+      };
+      input.value = domainOverride || "";
+      showNote();
+
+      const folderInput = form.querySelector("#folder-input");
+      const folderNote = form.querySelector("#folder-note");
+      const showFolderNote = (msg = "", isError = false) => {
+        folderNote.textContent = msg || t("folderCurrent", { folder: DATA_DIR });
+        folderNote.classList.toggle("error", isError);
+      };
+      folderInput.value = customFolder;
+      folderInput.placeholder = path.dirname(defaultDataDir);
+      const showDataFolder = () => showFolderNote(dataProblem ? t(...dataProblem) : "", Boolean(dataProblem));
+      showDataFolder();
+
+      const languagesEl = form.querySelector("#languages");
+      for (const code of Object.keys(MESSAGES)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "nav-btn";
+        button.lang = code;
+        button.textContent = MESSAGES[code].languageName;
+        button.classList.toggle("active", code === language);
+        button.addEventListener("click", () => {
+          if (code === language) return;
+          setLanguage(code);
+          for (const other of languagesEl.children) other.classList.toggle("active", other === button);
+          showNote();
+          showDataFolder();
+        });
+        languagesEl.appendChild(button);
+      }
+
+      const showLogs = setUpLogs(form.querySelector('[data-tab="logs"]'));
+      const showTab = (name) => {
+        for (const tab of form.querySelectorAll("[data-tab]")) tab.hidden = tab.dataset.tab !== name;
+        for (const button of form.querySelectorAll("[data-show-tab]")) {
+          button.classList.toggle("active", button.dataset.showTab === name);
+          button.setAttribute("aria-selected", String(button.dataset.showTab === name));
+        }
+        if (name === "logs") showLogs();
+      };
+      // Returns whether the app is about to restart, or null if refused
+      const setFolder = (folder) => {
+        if (folder === customFolder) return false;
+        if (folder && !path.isAbsolute(folder)) {
+          showFolderNote(t("folderNotAbsolute"), true);
+          return null;
+        }
+        try {
+          const target = folder ? prepareDataDir(folder) : defaultDataDir;
+          // Settings move along, unless that folder already has its own
+          if (!sameDir(target, DATA_DIR) && (target === defaultDataDir || !fs.existsSync(path.join(target, "settings.json")))) {
+            writeSettings(target, { ...settings, dataFolder: undefined });
+          }
+          writeSettings(defaultDataDir, { ...readSettings(defaultDataDir), dataFolder: folder || undefined });
+          log("INFO", `Data folder changed to ${target}`);
+          if (sameDir(target, DATA_DIR)) {
+            settings.dataFolder = folder || undefined;
+            showFolderNote();
+            return false;
+          }
+          showFolderNote(t("restarting"));
+          relaunch(target);
+          return true;
+        } catch (err) {
+          log("ERROR", `Cannot use data folder ${folder}: ${err.message}`);
+          showFolderNote(t("folderUnusable", { error: err.message }), true);
+          return null;
+        }
+      };
+      const browse = () => {
+        const picker = document.createElement("input");
+        picker.type = "file";
+        picker.setAttribute("nwdirectory", "");
+        picker.addEventListener("change", () => {
+          if (picker.value) folderInput.value = picker.value;
+          folderInput.focus();
+        });
+        picker.click();
+      };
+
+      let refreshing = false;
+      // Update the default domain, and the list if it was using the old one
+      const refresh = async () => {
+        if (refreshing) return;
+        refreshing = true;
+        const before = siteDomain();
+        showNote(t("refreshing"));
+        let error = null;
+        try {
+          await refreshDefaultDomain();
+        } catch (err) {
+          error = err;
+          log("ERROR", `Domain refresh failed: ${err && err.stack ? err.stack : err}`);
+        }
+        refreshing = false;
+        if (error) setStatus(t("domainStatusFailed", { error: error.message }), "error");
+        else setStatus(t("domainStatus", { domain: defaultDomain }), "success");
+        if (load === pickerLoad) {
+          if (error) showNote(t("refreshFailed", { error: error.message, domain: defaultDomain }), true);
+          else showNote(t("refreshed", { domain: defaultDomain }));
+        }
+        if (siteDomain() !== before) reloadList();
+      };
+      const setOverride = (domain) => {
+        const before = siteDomain();
+        const hadOverride = domainOverride !== null;
+        domainOverride = domain;
+        saveSetting("domainOverride", domain || "");
+        input.value = domain || "";
+        log("INFO", `Domain override: ${domain || "none"}`);
+        if (siteDomain() !== before) reloadList();
+        else showNote(t("domainSaved", { domain: siteDomain() }));
+        // It was not fetched at startup if there was an override
+        if (!domain && hadOverride) refresh();
+      };
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        const domain = parseDomain(text);
+        if (text && !domain) {
+          showNote(t("domainInvalid"), true);
+          return;
+        }
+        if (domain !== domainOverride) {
+          // Saved first: it is copied along if the folder changes too
+          saveSetting("domainOverride", domain || "");
+        }
+        const restarting = setFolder(folderInput.value.trim());
+        // A refused folder keeps the dialog open to show why
+        if (restarting === false) setOverride(domain);
+        else if (restarting === null) saveSetting("domainOverride", domainOverride || "");
+      });
+      form.addEventListener("click", (e) => {
+        const { action, showTab: tab } = e.target.dataset;
+        if (tab) showTab(tab);
+        else if (action === "close") closePicker();
+        else if (action === "reset") setOverride(null);
+        else if (action === "refresh") refresh();
+        else if (action === "browse") browse();
+        else if (action === "show") nw.Shell.openItem(DATA_DIR);
+      });
+      pickerEl.style.top = `${gridEl.offsetTop}px`;
+      pickerEl.hidden = false;
+      gridEl.inert = true;
+      input.focus();
+    }
+
+    // Fill the Logs tab `tabEl`. Returns the function to call when it is shown,
+    // which then keeps it up to date until it is hidden or closed.
+    function setUpLogs(tabEl) {
+      const MAX_BYTES = 256 * 1024; // only the end of a long log is shown
+      const logEl = tabEl.querySelector(".log");
+      const note = tabEl.querySelector("#log-note");
+      const errorsBtn = tabEl.querySelector('[data-action="errors"]');
+      let errorsOnly = false;
+      let shown = ""; // what is on screen: file version, filter and language
+      let timer = null;
+
+      const readEnd = () => {
+        const fd = fs.openSync(LOG_FILE, "r");
+        try {
+          const { size } = fs.fstatSync(fd);
+          const buffer = Buffer.alloc(Math.min(size, MAX_BYTES));
+          fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+          const text = buffer.toString("utf8");
+          // Skip the line cut in two
+          return size > MAX_BYTES ? text.slice(text.indexOf("\n") + 1) : text;
+        } finally {
+          fs.closeSync(fd);
+        }
+      };
+      const update = () => {
+        try {
+          const { size, mtimeMs } = fs.statSync(LOG_FILE);
+          const version = [size, mtimeMs, errorsOnly, language].join();
+          if (version === shown) return;
+          // Follow the end of the log, unless the user scrolled up
+          const atEnd = !shown || logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 20;
+          // An entry can have several lines (error stacks)
+          const entries = readEnd().split(/\n(?=\[\d{4}-)/).filter((entry) => entry.trim());
+          logEl.textContent = "";
+          for (const entry of entries) {
+            const level = (/^\[[^\]]*\] \[(\w+)\]/.exec(entry) || [])[1] || "";
+            if (errorsOnly && level !== "ERROR") continue;
+            const line = document.createElement("div");
+            line.className = level;
+            line.textContent = entry.trimEnd();
+            logEl.appendChild(line);
+          }
+          if (!logEl.children.length) logEl.textContent = t("logEmpty");
+          if (atEnd) logEl.scrollTop = logEl.scrollHeight;
+          shown = version;
+        } catch (err) {
+          logEl.textContent = t("logUnreadable", { error: err.message });
+          shown = "";
+        }
+      };
+
+      tabEl.addEventListener("click", (e) => {
+        const { action } = e.target.dataset;
+        if (action === "errors") {
+          errorsOnly = !errorsOnly;
+          errorsBtn.classList.toggle("active", errorsOnly);
+          errorsBtn.setAttribute("aria-pressed", String(errorsOnly));
+          update();
+          logEl.scrollTop = logEl.scrollHeight;
+        } else if (action === "copy") {
+          nw.Clipboard.get().set(logEl.innerText, "text");
+          note.textContent = t("copied");
+        } else if (action === "show-logs") {
+          nw.Shell.openItem(LOG_DIR);
+        }
+      });
+
+      return () => {
+        note.textContent = "";
+        update();
+        logEl.scrollTop = logEl.scrollHeight;
+        clearInterval(timer);
+        timer = setInterval(() => {
+          if (tabEl.isConnected && !tabEl.hidden) update();
+          else clearInterval(timer);
+        }, 1000);
+      };
+    }
+
+    // Load the current search or category again, after a change of domain.
+    function reloadList() {
+      clearTimeout(searchTimer);
+      const q = searchBox.value.trim();
+      if (q.length >= 2) doSearch(q);
+      else loadCategory(document.querySelector(".cat-btn.active").dataset.cat);
+    }
+
+    document.getElementById("settings-btn").addEventListener("click", openSettings);
 
     // --- Keyboard / remote navigation --------------------------------------
     // Arrows move the focus, Enter (OK) activates it and Escape or Backspace
@@ -828,8 +1407,8 @@
       let best = null;
       let bestGap = Infinity;
       let bestShift = Infinity;
-      for (const el of area.querySelectorAll("button, input")) {
-        if (el === from) continue;
+      for (const el of area.querySelectorAll("button, input, .log")) {
+        if (el === from || !el.getClientRects().length) continue; // itself, or hidden
         const b = el.getBoundingClientRect();
         const gap = {
           ArrowUp: a.top - b.bottom,
@@ -853,7 +1432,7 @@
       }
       if (vertical && best) {
         // Enter a row of seasons or versions on the selected one
-        const tabs = best.closest(".versions");
+        const tabs = best.closest(".versions, .tabs");
         if (tabs && !tabs.contains(from)) best = tabs.querySelector(".active");
         else column = { el: best, x };
       }
@@ -862,6 +1441,12 @@
 
     function moveFocus(key) {
       const from = document.activeElement;
+      if (from.classList.contains("log") && (key === "ArrowUp" || key === "ArrowDown")) {
+        // Scroll the log first, and leave it once at its edge
+        const before = from.scrollTop;
+        from.scrollTop += (key === "ArrowUp" ? -0.3 : 0.3) * from.clientHeight;
+        if (Math.abs(from.scrollTop - before) >= 1) return true;
+      }
       if (!pickerEl.hidden) {
         if (pickerEl.contains(from)) return focusEl(findNext(pickerEl, from, key));
         return focusEl(pickerEl.querySelector(".episode, button"));
@@ -884,19 +1469,19 @@
         return;
       }
       if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
-      const typing = e.target === searchBox;
+      const typing = e.target.tagName === "INPUT";
       if (e.key.startsWith("Arrow")) {
-        if (typing && searchBox.value && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        if (typing && e.target.value && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
           // Leave the box only once the cursor is at its edge
-          const edge = e.key === "ArrowLeft" ? 0 : searchBox.value.length;
-          if (searchBox.selectionStart !== edge || searchBox.selectionEnd !== edge) return;
+          const edge = e.key === "ArrowLeft" ? 0 : e.target.value.length;
+          if (e.target.selectionStart !== edge || e.target.selectionEnd !== edge) return;
         }
         e.preventDefault();
         moveFocus(e.key);
       } else if (e.key === "Enter") {
         if (e.repeat) {
           e.preventDefault(); // holding OK must not start a video twice
-        } else if (typing && searchBox.value.trim().length >= 2) {
+        } else if (e.target === searchBox && searchBox.value.trim().length >= 2) {
           clearTimeout(searchTimer);
           focusResults = true;
           doSearch(searchBox.value.trim());
@@ -917,7 +1502,7 @@
       document.documentElement.classList.toggle("tv", on);
       tvBtn.classList.toggle("active", on);
       tvBtn.setAttribute("aria-pressed", String(on));
-      localStorage.setItem("tvMode", on ? "1" : "");
+      saveSetting("tvMode", on);
       const win = nw.Window.get();
       if (on) win.enterFullscreen();
       else win.leaveFullscreen();
@@ -930,7 +1515,7 @@
     }
 
     tvBtn.addEventListener("click", () => setTvMode(!isTvMode()));
-    if (localStorage.getItem("tvMode")) setTvMode(true);
+    if (settings.tvMode) setTvMode(true);
 
     // --- Launching videos --------------------------------------------------
     const MAX_ATTEMPTS = 3;
@@ -942,46 +1527,48 @@
     function explainFailure(output, code) {
       if (/Starting player/.test(output)) {
         return /Failed to start player/.test(output)
-          ? { message: "Le lecteur vidéo n'a pas pu démarrer. Vérifie que VLC fonctionne." }
-          : { message: `La lecture s'est interrompue (code ${code}).` };
+          ? { message: t("playerFailed") }
+          : { message: t("playbackStopped", { code }) };
       }
       if (/player.*(not seem to be installed|not found)|No default player/i.test(output)) {
-        return { message: "VLC est introuvable. Vérifie qu'il est installé." };
+        return { message: t("noVlc") };
       }
       if (/timed? ?out|Max retries exceeded|Connection (aborted|reset|refused)|RemoteDisconnected|\b(429|50[0234])\b[^\n]*Error/i.test(output)) {
-        return { message: "Le serveur vidéo ne répond pas.", retry: true };
+        return { message: t("serverDown"), retry: true };
       }
-      if (/No players found/.test(output)) return { message: "Pas encore de vidéo pour ce titre." };
+      if (/No players found/.test(output)) return { message: t("noVideoYet") };
       if (/Episode \d+ not available|Version .* not available/.test(output)) {
-        return { message: "Cet épisode n'est pas disponible." };
+        return { message: t("episodeUnavailable") };
       }
       if (/\b(403|404|410)\b[^\n]*Error/.test(output)) {
-        return { message: "Cette vidéo n'est plus disponible sur le serveur." };
+        return { message: t("videoGone") };
       }
       if (/No playable stream/.test(output)) {
-        return { message: "Aucune source lisible pour cette vidéo." };
+        return { message: t("noSource") };
       }
-      return { message: `Streamlink s'est arrêté (code ${code}).` };
+      return { message: t("streamlinkStopped", { code }) };
     }
 
     // `episode` is { version, number } for series, omitted for films.
     function launchStream(card, episode) {
       // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
       // (via the fs11 plugin) and opens VLC.
-      const label = (card.title || card.id) + (episode ? ` - Épisode ${episode.number}` : "");
+      const label = displayTitle(card.title || card.id) + (episode ? ` - ${t("episode", { number: episode.number })}` : "");
       const key = [card.id, episode && episode.version, episode && episode.number].join("/");
       if (launch && launch.starting && launch.key === key) {
         log("INFO", `launchStream: ${key} is already starting`);
         return;
       }
       launch = { key, starting: true };
-      log("INFO", `launchStream: ${card.url} | plugin-dir=${PLUGIN_DIR}`);
+      // The fs11 scheme makes the plugin accept any domain
+      const url = `fs11://${siteDomain()}/${card.id}`;
+      log("INFO", `launchStream: ${url} | plugin-dir=${PLUGIN_DIR}`);
       const args = [
         "--plugin-dir", PLUGIN_DIR,
         "--http-timeout", "10",
         ...(isTvMode() ? ["--player-args=--fullscreen"] : []),
         ...(episode ? ["--fs11-version", episode.version, "--fs11-episode", String(episode.number)] : []),
-        card.url,
+        url,
         "best",
       ];
       runStreamlink(launch, label, args, 1);
@@ -990,12 +1577,12 @@
     function runStreamlink(current, label, args, attempt) {
       // A newer launch takes over the status bar
       const show = (msg, type) => { if (launch === current) setStatus(msg, type); };
-      show(`Lancement: ${label}…` + (attempt > 1 ? ` (essai ${attempt}/${MAX_ATTEMPTS})` : ""), "success");
+      show(t("launching", { title: label }) + (attempt > 1 ? ` ${t("attempt", { attempt, max: MAX_ATTEMPTS })}` : ""), "success");
       log("INFO", `Spawning (attempt ${attempt}): ${STREAMLINK} ${args.join(" ")}`);
 
       // A file rather than a pipe: a pipe would break the video when the app
       // is closed during playback.
-      const outFile = path.join(os.tmpdir(), `fs11-streamlink-${process.pid}-${Date.now()}.log`);
+      const outFile = path.join(LOG_DIR, `streamlink-${process.pid}-${Date.now()}.log`);
       let out = "ignore";
       try {
         out = fs.openSync(outFile, "w");
@@ -1015,6 +1602,8 @@
         detached: true,
         windowsHide: true,
         stdio: ["ignore", out, out],
+        // No __pycache__ folder next to the plugin
+        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
       });
       if (out !== "ignore") fs.closeSync(out); // the child has its own copy
 
@@ -1022,7 +1611,7 @@
         if (!/Starting player/.test(readOutput())) return;
         clearInterval(watcher);
         current.starting = false;
-        show(`Lecture: ${label}`, "success");
+        show(t("playing", { title: label }), "success");
       }, 500);
       const finish = () => {
         clearInterval(watcher);
@@ -1036,8 +1625,8 @@
         current.starting = false;
         log("ERROR", `streamlink spawn error: ${err && err.stack ? err.stack : err}`);
         show(err.code === "ENOENT"
-          ? "Streamlink est introuvable. Vérifie qu'il est installé, puis relance l'application."
-          : "Erreur streamlink: " + err.message, "error");
+          ? t("noStreamlink")
+          : t("streamlinkError", { error: err.message }), "error");
       });
       child.on("exit", (code) => {
         const output = finish();
@@ -1045,7 +1634,7 @@
         // 0xC000013A: its window was closed by the user
         if (code === 0 || code === null || code === 0xC000013A) {
           current.starting = false;
-          show(`Terminé: ${label}`);
+          show(t("finished", { title: label }));
           return;
         }
         // Keep the reason, without the temporary access keys of the URLs
@@ -1053,14 +1642,14 @@
         log("ERROR", `streamlink: ${reason.replace(/\?[^\s)|]*/g, "?…").slice(0, 1000)}`);
         const { message, retry } = explainFailure(output, code);
         if (retry && attempt < MAX_ATTEMPTS && launch === current) {
-          show(`${message} Nouvel essai dans ${RETRY_DELAY / 1000} s…`, "error");
+          show(t("retryIn", { reason: message, seconds: RETRY_DELAY / 1000 }), "error");
           setTimeout(() => {
             if (launch === current) runStreamlink(current, label, args, attempt + 1);
           }, RETRY_DELAY);
           return;
         }
         current.starting = false;
-        show(`${label} : ${message}` + (retry ? " Réessaie dans quelques minutes." : ""), "error");
+        show(t("playFailed", { title: label, reason: message }) + (retry ? ` ${t("retryLater")}` : ""), "error");
       });
       child.unref();
     }
@@ -1096,10 +1685,12 @@
       list = null;
       closePicker();
       showLoading();
-      setStatus(`Recherche: ${q}…`);
+      setStatus(t("searching", { query: q }));
       log("INFO", `doSearch(${q})`);
       try {
-        const url = "https://fs11.site/engine/ajax/search.php";
+        await domainReady;
+        if (load !== currentLoad) return;
+        const url = siteUrl("/engine/ajax/search.php");
         log("INFO", `Fetching: ${url}`);
         const fetchPage = async (page) => {
           const html = await fetchHtml(url, { form: { query: q, page } });
@@ -1109,18 +1700,28 @@
         const firstPage = await fetchPage(1);
         if (load !== currentLoad) return;
         log("INFO", `Parsed ${firstPage.cards.length} cards`);
-        startList(firstPage, fetchPage, (count) => `${count} résultat(s) pour "${q}".`);
+        startList(firstPage, fetchPage, (count) => t("searchResults", { count, query: q }));
       } catch (err) {
         if (load !== currentLoad) return;
         gridEl.innerHTML = "";
         log("ERROR", `doSearch failed: ${err && err.stack ? err.stack : err}`);
-        setStatus("Erreur de recherche: " + err.message, "error");
+        setStatus(t("searchError", { error: err.message }), "error");
       }
     }
+
+    // Lists wait for this, so that they never load from an outdated domain
+    const domainReady = domainOverride
+      ? Promise.resolve()
+      : refreshDefaultDomain().catch((err) => {
+        log("ERROR", `Keeping ${defaultDomain}, domain refresh failed: ${err && err.stack ? err.stack : err}`);
+      });
+    log("INFO", `Domain override: ${domainOverride || "none"}`);
 
     // Initial load
     log("INFO", "Initial load: top-film");
     loadCategory("top-film");
+    // Shown there, as loading messages would cover it in the status bar
+    if (dataProblem) openSettings();
   </script>
 </body>
 </html>

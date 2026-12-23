@@ -139,6 +139,7 @@ streamlink --plugin-dir ~/.streamlink/plugins \
 │   └── fs11.py          # Streamlink plugin (the working extractor)
 ├── gui/
 │   ├── index.html       # NW.js browsing GUI (scrapes listings, launches streamlink)
+│   ├── messages.js      # Texts of the GUI, in English and French
 │   └── package.json     # NW.js app manifest
 ├── scripts/
 │   ├── build.js         # Cross-platform build script (macOS/Windows/Linux)
@@ -165,11 +166,20 @@ npx nw gui/
 
 - **Categories**: Films, Séries, Top Séries
 - **Search**: type to search fs11.site
-- **Click a film** → `streamlink --plugin-dir <plugins> https://fs11.site/<id> best` → VLC opens
+- **Click a film** → `streamlink --plugin-dir <plugins> fs11://<domain>/<id> best` → VLC opens
 - **Click a series** → pick a season, a version (VF/VOSTFR) and an episode → VLC opens
 - **Keyboard / remote**: arrows move, Enter (OK) opens, Escape or Backspace goes back
-- **Mode TV**: larger text, full screen, and VLC opens full screen (remembered at next start).
+- **TV mode**: larger text, full screen, and VLC opens full screen (remembered at next start).
   F11 or Alt+Enter switches it on or off, Escape leaves it
+- **Settings**: the language (English by default, or French) and the site's domain. By default it is the one announced on
+  [fstream.info](https://fstream.info/), read at each start. *Refresh* reads it again, and
+  entering another domain replaces it (it is then no longer read at start)
+- **Files**: settings, logs and the browser profile are all in one `fs11-data` folder next to
+  the app (at the root of the repo when run from source). *Settings* can put that folder
+  somewhere else; the app then restarts, and only that choice stays in the default one
+- **Logs**: the *Logs* tab of the settings shows the app's log as it is written, with an
+  errors-only filter and a copy button
+- **Translations**: every text is in `gui/messages.js`; a language is one more block there
 - **Video server not answering**: the app retries twice, then says what went wrong
 
 > The GUI relies on the **Vidzy-based Streamlink plugin** for playback, which is the
