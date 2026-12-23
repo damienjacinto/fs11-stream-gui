@@ -14,7 +14,9 @@ import kotlinx.coroutines.launch
 
 class BrowseViewModel(application: Application) : AndroidViewModel(application) {
     private val currentSite = application.currentSite
-    private val lists = Category.entries.associateWith { category ->
+    private var lists by mutableStateOf(newLists())
+
+    private fun newLists() = Category.entries.associateWith { category ->
         TitleList(category.name, viewModelScope, currentSite) { page -> titles(category, page) }
     }
 
@@ -46,6 +48,16 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
         results = if (wanted.length < MIN_LENGTH) null else {
             TitleList("Search", viewModelScope, currentSite) { page -> search(wanted, page) }.also { it.loadMore() }
         }
+    }
+
+    /** Start over: the site is at another address. */
+    fun reload() {
+        lists.values.forEach { it.cancel() }
+        lists = newLists()
+        results?.cancel()
+        results = null
+        searched = ""
+        search()
     }
 
     private companion object {

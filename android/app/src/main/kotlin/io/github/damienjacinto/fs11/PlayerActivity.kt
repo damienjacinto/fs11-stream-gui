@@ -61,8 +61,10 @@ class PlayerActivity : ComponentActivity() {
     private var position = C.TIME_UNSET // where to start or resume
     private var playWhenReady = true
 
-    /** Players not tried yet, the current one first, with their embed pages. */
+    /** Players to try, the current one first, with their embed pages. */
     private var sources: List<Pair<Provider, String>> = emptyList()
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(base.inChosenLanguage())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -163,7 +165,7 @@ class PlayerActivity : ComponentActivity() {
                 return@launch
             }
             Log.i(TAG, "${describe()}: ${embeds.keys}")
-            sources = embeds.toList()
+            sources = playersToTry(embeds, settings.firstPlayer, settings.backup)
             playFirstSource(site)
         }
     }

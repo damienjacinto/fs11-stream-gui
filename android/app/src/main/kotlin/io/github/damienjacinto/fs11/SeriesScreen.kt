@@ -2,7 +2,6 @@ package io.github.damienjacinto.fs11
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,29 +27,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.FilterChip
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 
 /** The episodes of a season, with its versions and the other seasons above them. */
-@OptIn(ExperimentalTvMaterial3Api::class) // FilterChip
 @Composable
 fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Version, episode: Episode) -> Unit) {
     val season = model.season ?: return
     val content = remember { FocusRequester() }
+    val favorite = remember { FocusRequester() }
     // Go to the episodes when the screen opens, but stay on the seasons when
     // switching between them
     var entered by remember { mutableStateOf(false) }
@@ -62,16 +62,29 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
             .padding(start = EDGE_X, top = EDGE_Y),
         horizontalArrangement = Arrangement.spacedBy(32.dp),
     ) {
-        AsyncImage(
-            model = season.poster,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .width(200.dp)
-                .aspectRatio(2 / 3f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        )
+        Column(Modifier.width(200.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AsyncImage(
+                model = season.poster,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2 / 3f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+            val favorites = LocalContext.current.favorites
+            Button(
+                onClick = { favorites.toggle(season) },
+                modifier = Modifier.fillMaxWidth().focusRequester(favorite),
+            ) {
+                Text(
+                    stringResource(if (season in favorites) R.string.remove_favorite else R.string.add_favorite),
+                    Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 displayName(season.name),
@@ -97,24 +110,18 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
                 episodes == null -> Message(R.string.loading_episodes)
                 version == null -> Message(R.string.no_episodes)
                 else -> {
-                    val selected = remember { FocusRequester() }
-                    Row(
-                        // Coming from another row, go to the version on screen
-                        Modifier.padding(horizontal = 4.dp).focusRestorer(selected).focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        for (entry in episodes.keys) {
-                            FilterChip(
-                                selected = entry == version,
-                                onClick = { model.version = entry },
-                                modifier = if (entry == version) Modifier.focusRequester(selected) else Modifier,
-                            ) {
-                                Text(entry.label)
-                            }
-                        }
-                    }
+                    Choice(
+                        options = episodes.keys.toList(),
+                        selected = version,
+                        label = { it.label },
+                        onSelect = { model.version = it },
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                     key(season.id, version) {
-                        Episodes(episodes.getValue(version), content, onPlay = { onPlay(season, version, it) })
+                        Episodes(
+                            episodes.getValue(version), content, left = favorite,
+                            onPlay = { onPlay(season, version, it) },
+                        )
                     }
                 }
             }
@@ -128,7 +135,6 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class) // FilterChip
 @Composable
 private fun Seasons(seasons: List<Title>, current: Title, onSelect: (Title) -> Unit) {
     val index = seasons.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
@@ -142,19 +148,18 @@ private fun Seasons(seasons: List<Title>, current: Title, onSelect: (Title) -> U
     ) {
         items(seasons, key = { it.id }) { season ->
             val isCurrent = season.id == current.id
-            FilterChip(
-                selected = isCurrent,
-                onClick = { if (!isCurrent) onSelect(season) },
+            Option(
+                season.season?.let { stringResource(R.string.season, it.toString()) } ?: displayName(season.name),
+                isSelected = isCurrent,
+                onSelect = { onSelect(season) },
                 modifier = if (isCurrent) Modifier.focusRequester(selected) else Modifier,
-            ) {
-                Text(season.season?.let { stringResource(R.string.season, it.toString()) } ?: displayName(season.name))
-            }
+            )
         }
     }
 }
 
 @Composable
-private fun Episodes(episodes: List<Episode>, first: FocusRequester, onPlay: (Episode) -> Unit) {
+private fun Episodes(episodes: List<Episode>, first: FocusRequester, left: FocusRequester, onPlay: (Episode) -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     LazyColumn(
         modifier = Modifier.fillMaxSize().focusRestorer(first),
@@ -164,7 +169,11 @@ private fun Episodes(episodes: List<Episode>, first: FocusRequester, onPlay: (Ep
         itemsIndexed(episodes, key = { _, episode -> episode.number }) { index, episode ->
             Card(
                 onClick = { onPlay(episode) },
-                modifier = Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // Not always at the same height, so it would not be found
+                    .focusProperties { this.left = left }
+                    .then(if (index == 0) Modifier.focusRequester(first) else Modifier),
                 shape = CardDefaults.shape(shape),
                 colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.border(

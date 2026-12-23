@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +19,9 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,16 +38,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -67,14 +61,18 @@ import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 
+private val STAR = Color(0xFFFFD43B)
+
 private enum class Section(@param:StringRes val label: Int, val category: Category?) {
     FILMS(R.string.films, Category.FILMS),
     SERIES(R.string.series, Category.SERIES),
     TOP_SERIES(R.string.top_series, Category.TOP_SERIES),
     SEARCH(R.string.search, null),
+    FAVORITES(R.string.favorites, null),
+    SETTINGS(R.string.settings, null),
 }
 
-/** The lists of the site and the search as tabs, with a grid of posters under them. */
+/** The lists of the site, the search, the favorites and the settings as tabs. */
 @Composable
 fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) {
     var section by rememberSaveable { mutableStateOf(Section.FILMS) }
@@ -120,16 +118,27 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
         // A new grid for each list, so that none inherits the focus of another
         key(section) {
             Column(Modifier.onFocusChanged { inGrid = it.hasFocus }) {
-                val category = section.category
-                if (category != null) {
-                    val list = model.list(category)
-                    LaunchedEffect(list) { list.loadMore() }
-                    TitleGrid(list, scroll.getValue(section), R.string.no_titles, onOpen)
-                } else {
-                    SearchField(model.query, onSearch = model::search)
-                    model.results?.let { results ->
-                        // From the top again for each search
-                        key(results) { TitleGrid(results, rememberLazyGridState(), R.string.no_results, onOpen) }
+                val state = scroll.getValue(section)
+                when (section) {
+                    Section.SEARCH -> {
+                        TextInput(
+                            text = model.query,
+                            hint = stringResource(R.string.search_hint),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            onDone = model::search,
+                            modifier = Modifier.padding(horizontal = EDGE_X, vertical = 8.dp),
+                        )
+                        model.results?.let { results ->
+                            // From the top again for each search
+                            key(results) { SiteGrid(results, rememberLazyGridState(), R.string.no_results, onOpen) }
+                        }
+                    }
+                    Section.FAVORITES -> FavoritesGrid(state, onOpen)
+                    Section.SETTINGS -> SettingsScreen(onSiteChanged = model::reload)
+                    else -> {
+                        val list = model.list(requireNotNull(section.category))
+                        LaunchedEffect(list) { list.loadMore() }
+                        SiteGrid(list, state, R.string.no_titles, onOpen)
                     }
                 }
             }
@@ -138,74 +147,17 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
 }
 
 @Composable
-private fun SearchField(query: TextFieldState, onSearch: () -> Unit) {
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    var focused by remember { mutableStateOf(false) }
-    var typing by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
-    BasicTextField(
-        state = query,
-        lineLimits = TextFieldLineLimits.SingleLine,
-        textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        // OK opens the keyboard, so that it does not when only passing by. The
-        // field accepts no keyboard at all until this becomes true.
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = typing),
-        onKeyboardAction = {
-            keyboard?.hide()
-            onSearch()
-        },
-        modifier = Modifier
-            .padding(horizontal = EDGE_X, vertical = 8.dp)
-            .fillMaxWidth()
-            .onFocusChanged {
-                focused = it.isFocused
-                if (!focused) typing = false
-            }
-            // The field would keep these keys for its cursor
-            .onPreviewKeyEvent { event ->
-                val direction = when (event.key) {
-                    Key.DirectionUp -> FocusDirection.Up
-                    Key.DirectionDown -> FocusDirection.Down
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        if (event.type == KeyEventType.KeyUp) {
-                            typing = true
-                            keyboard?.show() // if it was closed since
-                        }
-                        return@onPreviewKeyEvent true
-                    }
-                    else -> return@onPreviewKeyEvent false
-                }
-                if (event.type == KeyEventType.KeyDown) focus.moveFocus(direction)
-                true
-            },
-        decorator = { field ->
-            Box(
-                Modifier
-                    .background(MaterialTheme.colorScheme.surface, shape)
-                    .border(
-                        if (focused) 3.dp else 1.dp,
-                        if (focused) MaterialTheme.colorScheme.border else MaterialTheme.colorScheme.surfaceVariant,
-                        shape,
-                    )
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                if (query.text.isEmpty()) {
-                    Text(
-                        stringResource(R.string.search_hint),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                field()
-            }
-        },
-    )
+private fun FavoritesGrid(state: LazyGridState, onOpen: (Title) -> Unit) {
+    val favorites = LocalContext.current.favorites
+    // A title removed here stays, without its star, until the user leaves the
+    // tab: the selection does not jump, and a mistake can be undone
+    val titles = remember { favorites.titles }
+    TitleGrid(titles, state, onOpen, message = if (titles.isEmpty()) R.string.no_favorites else null)
 }
 
+/** A list of the site, which loads more titles while scrolling. */
 @Composable
-private fun TitleGrid(
+private fun SiteGrid(
     list: TitleList,
     state: LazyGridState,
     @StringRes emptyMessage: Int,
@@ -217,6 +169,28 @@ private fun TitleGrid(
             .collect { nearEnd -> if (nearEnd) list.loadMore() }
     }
     val focus = LocalFocusManager.current
+    val message = when {
+        list.failed -> R.string.list_error
+        list.loading -> R.string.loading_list
+        list.titles.isEmpty() && !list.hasMore -> emptyMessage
+        else -> null
+    }
+    val retry = {
+        focus.moveFocus(FocusDirection.Up) // its button is about to go
+        list.retry()
+    }
+    TitleGrid(list.titles, state, onOpen, message, onRetry = if (list.failed) retry else null)
+}
+
+@Composable
+private fun TitleGrid(
+    titles: List<Title>,
+    state: LazyGridState,
+    onOpen: (Title) -> Unit,
+    @StringRes message: Int?,
+    onRetry: (() -> Unit)? = null,
+) {
+    val favorites = LocalContext.current.favorites
     LazyVerticalGrid(
         columns = GridCells.Adaptive(130.dp),
         state = state,
@@ -225,12 +199,8 @@ private fun TitleGrid(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        items(list.titles, key = { it.id }) { title -> TitleCard(title, onClick = { onOpen(title) }) }
-        val message = when {
-            list.failed -> R.string.list_error
-            list.loading -> R.string.loading_list
-            list.titles.isEmpty() && !list.hasMore -> emptyMessage
-            else -> null
+        items(titles, key = { it.id }) { title ->
+            TitleCard(title, title in favorites, onClick = { onOpen(title) }, onHold = { favorites.toggle(title) })
         }
         if (message != null) {
             item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
@@ -244,14 +214,7 @@ private fun TitleGrid(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    if (list.failed) {
-                        Button(
-                            onClick = {
-                                focus.moveFocus(FocusDirection.Up) // this button is about to go
-                                list.retry()
-                            },
-                        ) { Text(stringResource(R.string.try_again)) }
-                    }
+                    if (onRetry != null) Button(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
                 }
             }
         }
@@ -259,10 +222,11 @@ private fun TitleGrid(
 }
 
 @Composable
-private fun TitleCard(title: Title, onClick: () -> Unit) {
+private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit, onHold: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
+        onLongClick = onHold,
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, MaterialTheme.colorScheme.border), shape = shape)),
@@ -275,6 +239,20 @@ private fun TitleCard(title: Title, onClick: () -> Unit) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (isFavorite) {
+                val description = stringResource(R.string.favorite)
+                Text(
+                    "★",
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.7f), CircleShape)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .semantics { contentDescription = description },
+                    color = STAR,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
         }
         Text(
             displayName(title.name),

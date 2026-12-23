@@ -33,10 +33,25 @@ internal fun fetchDomain(http: Http): String {
     return parseDomain(link?.attr("href").orEmpty()) ?: throw IOException("No domain found on $ANNOUNCEMENTS")
 }
 
-/** Gives the site on its current domain, read once each time the app starts. */
+/**
+ * Gives the site on its current domain, read once each time the app starts,
+ * unless the user chose one.
+ */
 class CurrentSite(private val settings: SharedPreferences, private val http: Http) {
     private val mutex = Mutex()
     private var site: Site? = null
+
+    /** The domain the user chose, or null to read the current one. */
+    val chosen: String? get() = settings.getString(CHOSEN, null)
+
+    /** Whether the last reading failed, and the domain known before is in use. */
+    var isOutdated = false
+        private set
+
+    suspend fun choose(domain: String?) {
+        settings.edit { putString(CHOSEN, domain) }
+        forget()
+    }
 
     suspend fun get(): Site = mutex.withLock {
         site ?: Site(withContext(Dispatchers.IO) { currentDomain() }, http).also { site = it }
@@ -45,18 +60,27 @@ class CurrentSite(private val settings: SharedPreferences, private val http: Htt
     /** Read the domain again next time: the known one may have stopped working. */
     suspend fun forget() = mutex.withLock { site = null }
 
-    private fun currentDomain(): String = try {
-        fetchDomain(http).also {
-            Log.i(TAG, "Domain: $it")
-            settings.edit { putString(KEY, it) }
+    private fun currentDomain(): String {
+        isOutdated = false
+        chosen?.let {
+            Log.i(TAG, "Domain chosen: $it")
+            return it
         }
-    } catch (e: IOException) {
-        val known = settings.getString(KEY, null) ?: DEFAULT_DOMAIN
-        Log.e(TAG, "Domain not read, keeping $known", e)
-        known
+        return try {
+            fetchDomain(http).also {
+                Log.i(TAG, "Domain: $it")
+                settings.edit { putString(KEY, it) }
+            }
+        } catch (e: IOException) {
+            isOutdated = true
+            val known = settings.getString(KEY, null) ?: DEFAULT_DOMAIN
+            Log.e(TAG, "Domain not read, keeping $known", e)
+            known
+        }
     }
 
     private companion object {
         const val KEY = "domain"
+        const val CHOSEN = "chosen_domain"
     }
 }

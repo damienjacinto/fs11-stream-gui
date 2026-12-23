@@ -1,7 +1,12 @@
 package io.github.damienjacinto.fs11
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -24,8 +29,19 @@ private val COLORS = darkColorScheme(
     border = Color.White,
 )
 
+/** The colors of the app, and its texts in the language chosen. */
 @Composable
-fun Fs11Theme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = COLORS) { content() }
+fun Fs11Theme(content: @Composable () -> Unit) {
+    val base = LocalContext.current
+    val context = remember(base, base.settings.language, LocalConfiguration.current) { base.inChosenLanguage() }
+    CompositionLocalProvider(
+        LocalContext provides context,
+        LocalResources provides context.resources,
+        LocalConfiguration provides context.resources.configuration,
+    ) {
+        MaterialTheme(colorScheme = COLORS) { content() }
+    }
+}
 
 /** Names come from the site in French; only "Saison N" can be translated. */
 @Composable
