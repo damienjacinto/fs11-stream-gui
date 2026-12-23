@@ -23,6 +23,17 @@ data class TitlePage(val titles: List<Title>, val hasMore: Boolean)
 /** An episode in one version. [name] is empty if it only has a number. */
 data class Episode(val number: Int, val name: String, val embeds: Map<Provider, String>)
 
+/** What the page of a title says about it, in French. What it does not say is empty. */
+data class Details(
+    val description: String,
+    val year: String,
+    val length: String,
+    val minimumAge: String,
+    val genres: String,
+    val director: String,
+    val cast: String,
+)
+
 /** The site also has "vo", left out because its Vidzy videos time out. */
 enum class Version(val id: String, val label: String) {
     VF("vf", "VF"),
@@ -72,6 +83,28 @@ class Site(private val domain: String, private val http: Http) {
             (PAGE.find(link.attr("href"))?.groupValues?.get(1)?.toIntOrNull() ?: 0) > page
         }
         return TitlePage(titles.distinctBy { it.id }, hasMore && titles.isNotEmpty())
+    }
+
+    /** The details of a film or a season. */
+    fun details(id: String): Details {
+        val page = Jsoup.parse(http.get("${origin}index.php?newsid=$id", origin))
+        val facts = page.selectFirst(".facts") ?: throw IOException("No details on the page of $id")
+        fun fact(name: String) = clean(facts.selectFirst(".$name")?.text().orEmpty()).trim('-', ' ')
+        // Lines such as "Acteurs: A, B"; the labels differ between films and series
+        fun people(vararg labels: String) = page.select(".flist li")
+            .firstOrNull { line -> labels.any { line.selectFirst("span")?.text().orEmpty().startsWith(it) } }
+            ?.select("a")?.joinToString(", ") { clean(it.text()) }.orEmpty()
+        val description = page.selectFirst(".fdesc")
+        description?.select(".desc-text")?.remove() // the same advertisement for every film
+        return Details(
+            description = clean(description?.text().orEmpty()),
+            year = YEAR.find(facts.select(".release").text() + page.select(".release_date").text())?.value.orEmpty(),
+            length = fact("runtime"),
+            minimumAge = fact("certification").takeIf(NUMBER::matches).orEmpty(),
+            genres = fact("genres"),
+            director = people("Réalisateur"),
+            cast = people("Acteurs", "Avec"),
+        )
     }
 
     /** The embed page of a film on each player that has it. Empty if there is none yet. */
@@ -178,6 +211,7 @@ class Site(private val domain: String, private val http: Http) {
     private fun clean(name: String) = Parser.unescapeEntities(name, false).replace(SPACES, " ").trim()
 
     private companion object {
+        val YEAR = Regex("""\d{4}""")
         val NUMBER = Regex("""\d+""")
         val TAG_FORMAT = Regex("""s-\d+""")
         val PAGE_ID = Regex("""^/(\d+)-""")

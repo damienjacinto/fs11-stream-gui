@@ -75,6 +75,25 @@
       align-content: start;
       grid-auto-rows: max-content; /* keep rows from shrinking and clipping titles */
     }
+    #lists { flex: 1; display: flex; min-height: 0; }
+    /* Details of the selected title, next to 5 titles per row */
+    #info { display: none; }
+    html.with-info #grid { flex: 0 0 68%; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    html.with-info .card img { height: auto; aspect-ratio: 2 / 3; }
+    html.with-info #info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.625rem;
+      min-width: 0;
+      overflow-y: auto;
+      padding: 1rem 1.25rem 1rem 0.5rem;
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      color: #9bb;
+    }
+    #info h2 { font-size: 1.25rem; line-height: 1.3; color: #eee; }
+    #info .description { font-size: 0.9375rem; color: #eee; }
     .card {
       background: #16213e;
       border-radius: 0.5rem;
@@ -274,6 +293,8 @@
     html.tv body { padding: 2.5vh 2.5vw; }
     html.tv #status, html.tv #sort { font-size: 1rem; }
     html.tv .card .title { font-size: 1rem; }
+    html.tv #info { font-size: 1rem; }
+    html.tv #info .description { font-size: 1.125rem; }
     html.tv .card .meta { display: none; }
     html.tv .nav-btn, html.tv #search-box, html.tv #picker input { font-size: 1.125rem; }
     html.tv #picker .panel { max-width: 45rem; }
@@ -293,7 +314,6 @@
     <button id="tv-btn" class="nav-btn" aria-pressed="false" data-i18n="tvMode" data-i18n-title="tvModeKeys">TV mode</button>
     <button id="settings-btn" class="nav-btn" data-i18n="settings">Settings</button>
   </header>
-  <div id="status" role="status"></div>
   <div id="sort" hidden>
     <span data-i18n="sortBy">Sort by</span>
     <button class="nav-btn" data-order="newest" data-i18n="newest">Newest</button>
@@ -301,7 +321,11 @@
     <button class="nav-btn" data-order="mostWatched" data-i18n="mostWatched">Most watched</button>
     <button class="nav-btn" data-order="aToZ" data-i18n="aToZ">A to Z</button>
   </div>
-  <div id="grid"></div>
+  <div id="lists">
+    <div id="grid"></div>
+    <aside id="info"></aside>
+  </div>
+  <div id="status" role="status"></div>
   <div id="picker" hidden></div>
 
   <script src="messages.js"></script>
@@ -505,6 +529,7 @@
       log("INFO", `Language: ${code}`);
       document.documentElement.lang = code;
       translate(document);
+      renderInfo();
       setStatus(t("languageChanged"), "success");
     }
 
@@ -689,6 +714,7 @@
       if (favorites.length) {
         appendCards(favorites);
       } else {
+        selectInfo(null);
         gridEl.innerHTML = '<div class="loading" data-i18n="noFavorites"></div>';
         translate(gridEl);
       }
@@ -739,15 +765,17 @@
 
     const zlib = require("zlib");
 
-    // Pass `form` (an object) to send a urlencoded POST instead of a GET.
-    function fetchHtml(url, { form = null, redirectsLeft = 5, timeout = 15000 } = {}) {
+    // Pass `form` (an object) to send a urlencoded POST instead of a GET, and
+    // `quiet` to leave the status bar alone.
+    function fetchHtml(url, { form = null, redirectsLeft = 5, timeout = 15000, quiet = false } = {}) {
+      const progress = quiet ? () => {} : setStatus;
       const body = form ? new URLSearchParams(form).toString() : null;
       return new Promise((resolve, reject) => {
         if (redirectsLeft <= 0) {
           log("ERROR", "Too many redirects");
           return reject(new Error("Too many redirects"));
         }
-        setStatus(t("connecting", { url }));
+        progress(t("connecting", { url }));
         log("DEBUG", `fetchHtml: ${url} (redirects left: ${redirectsLeft})`);
         const req = https.request(url, {
           method: body === null ? "GET" : "POST",
@@ -764,14 +792,14 @@
           },
           timeout,
         }, (res) => {
-          setStatus(t("httpResponse", { code: res.statusCode }));
+          progress(t("httpResponse", { code: res.statusCode }));
           log("DEBUG", `Response: HTTP ${res.statusCode} for ${url}`);
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
             // Follow redirect (may be relative)
             const nextUrl = new URL(res.headers.location, url).href;
             log("DEBUG", `Redirect to: ${nextUrl}`);
             res.resume(); // discard body
-            return resolve(fetchHtml(nextUrl, { redirectsLeft: redirectsLeft - 1, timeout }));
+            return resolve(fetchHtml(nextUrl, { redirectsLeft: redirectsLeft - 1, timeout, quiet }));
           }
           if (res.statusCode !== 200) {
             res.resume();
@@ -782,7 +810,7 @@
           res.on("data", (c) => chunks.push(c));
           res.on("end", () => {
             const buf = Buffer.concat(chunks);
-            setStatus(t("received", { bytes: buf.length }));
+            progress(t("received", { bytes: buf.length }));
             // Handle compressed responses (server may ignore Accept-Encoding)
             const encoding = res.headers["content-encoding"] || "";
             let html;
@@ -896,6 +924,111 @@
       return cards;
     }
 
+    // --- Details of the selected title -------------------------------------
+    const INFO_PAUSE = 300; // ms on a title before its details are loaded
+    const infoEl = document.getElementById("info");
+    const knownDetails = new Map(); // by title id
+    let showInfo = settings.showInfo === true;
+    let infoCard = null; // the title selected
+    let infoFailed = false;
+    let infoTimer;
+    document.documentElement.classList.toggle("with-info", showInfo);
+
+    function setShowInfo(on) {
+      showInfo = on;
+      log("INFO", `Title details: ${on}`);
+      saveSetting("showInfo", on);
+      document.documentElement.classList.toggle("with-info", on);
+      selectInfo(infoCard);
+      loadMoreIfNeeded(); // the list has another height
+    }
+
+    // What the page of a title says about it, in French; "" for what it does not
+    function parseDetails(html) {
+      const page = new DOMParser().parseFromString(html, "text/html");
+      const text = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
+      const facts = page.querySelector(".facts");
+      if (!facts) throw new Error("No details on the page");
+      const fact = (name) => text(facts.querySelector(`.${name}`)).replace(/^[-\s]+|[-\s]+$/g, "");
+      // Lines such as "Acteurs: A, B"; the labels differ between films and series
+      const people = (labels) => {
+        const line = [...page.querySelectorAll(".flist li")].find((li) => labels.test(text(li.querySelector("span"))));
+        return line ? [...line.querySelectorAll("a")].map(text).join(", ") : "";
+      };
+      const description = page.querySelector(".fdesc");
+      // The same advertisement for every film
+      if (description) for (const el of description.querySelectorAll(".desc-text")) el.remove();
+      const year = /\d{4}/.exec(text(facts.querySelector(".release")) + text(page.querySelector(".release_date")));
+      const age = fact("certification");
+      return {
+        description: text(description),
+        year: year ? year[0] : "",
+        length: fact("runtime"),
+        minimumAge: /^\d+$/.test(age) ? age : "",
+        genres: fact("genres"),
+        director: people(/^Réalisateur/),
+        cast: people(/^(Acteurs|Avec)/),
+      };
+    }
+
+    // Show the details of `card`, or nothing if it is null
+    function selectInfo(card) {
+      const changed = !card || !infoCard || card.id !== infoCard.id;
+      infoCard = card;
+      if (changed) infoFailed = false;
+      if (!showInfo) return;
+      if (changed) infoEl.scrollTop = 0;
+      renderInfo();
+      clearTimeout(infoTimer);
+      if (!card || knownDetails.has(card.id)) return;
+      // Not for each title passed on the way to another
+      infoTimer = setTimeout(async () => {
+        try {
+          const html = await fetchHtml(siteUrl(`/index.php?newsid=${card.id}`), { quiet: true });
+          knownDetails.set(card.id, parseDetails(html));
+          if (infoCard === card) infoFailed = false;
+        } catch (err) {
+          log("ERROR", `No details for ${card.id}: ${err.message}`);
+          if (infoCard === card) infoFailed = true;
+        }
+        if (infoCard === card) renderInfo();
+      }, INFO_PAUSE);
+    }
+
+    // Titles also pass under a resting pointer, as the list scrolls: only select
+    // the one it moves over
+    let pointer = null; // where it was last, as text
+    function pointAt(card, { screenX, screenY }) {
+      const before = pointer;
+      pointer = `${screenX},${screenY}`;
+      if (before !== null && before !== pointer && infoCard !== card) selectInfo(card);
+    }
+
+    function renderInfo() {
+      infoEl.textContent = "";
+      if (!infoCard) return;
+      // Scraped values are untrusted: never as HTML
+      const add = (tag, text, className = "") => {
+        if (!text) return;
+        const el = document.createElement(tag);
+        el.className = className;
+        el.textContent = text;
+        infoEl.appendChild(el);
+      };
+      add("h2", displayTitle(infoCard.title));
+      const details = knownDetails.get(infoCard.id);
+      if (!details) {
+        add("p", t(infoFailed ? "infoError" : "loading"));
+        return;
+      }
+      const { year, length, minimumAge, genres, description, director, cast } = details;
+      add("p", [year, length, minimumAge && `${minimumAge}+`].filter(Boolean).join("  ·  "));
+      add("p", genres);
+      add("p", description || t("noDescription"), "description");
+      add("p", director && t("director", { names: director }));
+      add("p", cast && t("cast", { names: cast }));
+    }
+
     function renderCards(cards) {
       gridEl.innerHTML = "";
       gridEl.scrollTop = 0;
@@ -941,11 +1074,16 @@
           else launchStream(card);
         });
         el.addEventListener("favorite", () => toggleFavorite(card));
+        el.addEventListener("focus", () => selectInfo(card));
+        el.addEventListener("mousemove", (e) => pointAt(card, e));
         gridEl.appendChild(el);
       }
+      // Something to show from the start
+      if (cards.length && !(infoCard && gridEl.querySelector(`.card[data-id="${infoCard.id}"]`))) selectInfo(cards[0]);
     }
 
     function showLoading() {
+      selectInfo(null);
       gridEl.innerHTML = '<div class="loading"><div class="spinner"></div><span data-i18n="loading"></span></div>';
       translate(gridEl);
     }
@@ -1093,6 +1231,12 @@
 
     let pickerOpener = null; // gets the focus back when the picker closes
 
+    // Between the header and the status bar
+    function placePicker() {
+      pickerEl.style.top = `${headerEl.offsetTop + headerEl.offsetHeight}px`;
+      pickerEl.style.bottom = `${window.innerHeight - statusEl.offsetTop}px`;
+    }
+
     function closePicker() {
       pickerLoad++;
       const hadFocus = pickerEl.contains(document.activeElement);
@@ -1179,7 +1323,7 @@
       const body = make("div", "loading", t("loadingEpisodes"));
       panel.append(top, body);
       pickerEl.appendChild(panel);
-      pickerEl.style.top = `${statusEl.offsetTop + statusEl.offsetHeight}px`;
+      placePicker();
       pickerEl.hidden = false;
       gridEl.inert = true;
       close.focus();
@@ -1285,6 +1429,12 @@
             <div class="versions" id="languages"></div>
             <label data-i18n="defaultOrder"></label>
             <div class="versions" id="orders"></div>
+            <label data-i18n="info"></label>
+            <div class="versions" id="info-choice">
+              <button type="button" class="nav-btn" data-info="true" data-i18n="playerOn"></button>
+              <button type="button" class="nav-btn" data-info="false" data-i18n="playerOff"></button>
+            </div>
+            <div class="note" data-i18n="infoHelp"></div>
             <label for="domain-input" data-i18n="domainLabel"></label>
             <input id="domain-input" type="text" spellcheck="false" autocomplete="off">
             <div class="note" id="domain-note" role="status"></div>
@@ -1397,6 +1547,20 @@
           for (const other of ordersEl.children) other.classList.toggle("active", other === button);
         });
         ordersEl.appendChild(button);
+      }
+
+      const infoButtons = form.querySelectorAll("#info-choice button");
+      const markInfo = () => {
+        for (const button of infoButtons) button.classList.toggle("active", button.dataset.info === String(showInfo));
+      };
+      markInfo();
+      for (const button of infoButtons) {
+        button.addEventListener("click", () => {
+          const on = button.dataset.info === "true";
+          if (on === showInfo) return;
+          setShowInfo(on);
+          markInfo();
+        });
       }
 
       const showLogs = setUpLogs(form.querySelector('[data-tab="logs"]'));
@@ -1518,7 +1682,7 @@
         else if (action === "browse") browse();
         else if (action === "show") nw.Shell.openItem(DATA_DIR);
       });
-      pickerEl.style.top = `${statusEl.offsetTop + statusEl.offsetHeight}px`;
+      placePicker();
       pickerEl.hidden = false;
       gridEl.inert = true;
       input.focus();

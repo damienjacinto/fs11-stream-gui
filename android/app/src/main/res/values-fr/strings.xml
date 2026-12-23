@@ -39,6 +39,13 @@
     <string name="cancel">Annuler</string>
     <string name="language">Langue</string>
     <string name="default_order">Ordre par défaut</string>
+    <string name="info">Infos des films et séries</string>
+    <string name="info_hint">Affiche 5 titres par ligne, et à droite les détails de celui choisi.</string>
+    <string name="info_error">Impossible de charger les détails.</string>
+    <string name="minimum_age">%1$s+</string>
+    <string name="no_description">Pas de description.</string>
+    <string name="director">Réalisation : %1$s</string>
+    <string name="cast">Avec : %1$s</string>
     <string name="first_player">Premier lecteur</string>
     <string name="backup">Secours automatique</string>
     <string name="backup_hint">Essaie l\'autre lecteur quand l\'un ne fonctionne pas.</string>

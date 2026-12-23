@@ -64,6 +64,10 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
         Setting(R.string.default_order) {
             Choice(Order.entries, settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
         }
+        Setting(R.string.info) {
+            Choice(listOf(true, false), settings.showInfo, label = { if (it) on else off }, onSelect = settings::chooseInfo)
+            Hint(stringResource(R.string.info_hint))
+        }
         Setting(R.string.first_player) {
             Choice(Provider.entries, settings.firstPlayer, label = { it.label }, onSelect = settings::choose)
         }
