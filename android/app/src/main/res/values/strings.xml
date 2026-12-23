@@ -27,7 +27,7 @@
     <string name="favorite">Favorite</string>
     <string name="add_favorite">☆ Add to favorites</string>
     <string name="remove_favorite">★ Remove favorite</string>
-    <string name="no_favorites">No favorites yet. Hold OK on a film or a series to add it.</string>
+    <string name="no_favorites">No favorites yet. To add a film or a series, press OK while it plays, then choose the star.</string>
 
     <string name="settings">Settings</string>
     <string name="automatic">Automatic</string>
