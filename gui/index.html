@@ -286,7 +286,7 @@
 <body>
   <header>
     <h1>FS11 Stream</h1>
-    <button class="nav-btn cat-btn active" data-cat="top-film" data-i18n="films">Films</button>
+    <button class="nav-btn cat-btn active" data-cat="films" data-i18n="films">Films</button>
     <button class="nav-btn cat-btn" data-cat="s-tv" data-i18n="series">Series</button>
     <button class="nav-btn cat-btn" data-cat="favorites" data-i18n="favorites">Favorites</button>
     <input id="search-box" type="text" data-i18n-placeholder="searchPlaceholder">
@@ -2112,8 +2112,8 @@
     log("INFO", `Domain override: ${domainOverride || "none"}`);
 
     // Initial load
-    log("INFO", "Initial load: top-film");
-    loadCategory("top-film");
+    log("INFO", "Initial load: films");
+    loadCategory("films");
     // Shown there, as loading messages would cover it in the status bar
     if (dataProblem) openSettings();
   </script>

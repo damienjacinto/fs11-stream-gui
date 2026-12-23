@@ -31,7 +31,7 @@ enum class Version(val id: String, val label: String) {
 
 /** The site's lists. [slug] names them in the address of their pages. */
 enum class Category(val slug: String, val isSeries: Boolean) {
-    FILMS("top-film", false),
+    FILMS("films", false),
     SERIES("s-tv", true),
 }
 

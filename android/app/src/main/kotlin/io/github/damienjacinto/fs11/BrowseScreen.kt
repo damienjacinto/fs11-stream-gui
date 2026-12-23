@@ -4,15 +4,19 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -23,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -41,6 +47,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -60,8 +67,21 @@ import androidx.tv.material3.Tab
 import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import kotlin.math.roundToInt
 
 private val STAR = Color(0xFFFFD43B)
+private const val ROWS = 2 // of titles on screen
+private val GAP = 16.dp // between titles
+private val NAME_PADDING = 8.dp
+
+/** Scrolls by just enough to show the whole title selected, so that only full rows are on screen. */
+private class FullRows(private val margin: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val above = offset - margin
+        val below = offset + size + margin - containerSize
+        return if (above < 0) above else if (below > 0) minOf(above, below) else 0f
+    }
+}
 
 private enum class Section(@param:StringRes val label: Int, val category: Category?) {
     FILMS(R.string.films, Category.FILMS),
@@ -203,9 +223,9 @@ private fun SiteGrid(
     @StringRes emptyMessage: Int,
     onOpen: (Title) -> Unit,
 ) {
-    // Load the next page about two rows before the end
+    // Load the next page about three rows before the end
     LaunchedEffect(list.titles.size, list.failed) {
-        snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) + 12 >= list.titles.size }
+        snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) + 16 >= list.titles.size }
             .collect { nearEnd -> if (nearEnd) list.loadMore() }
     }
     val focus = LocalFocusManager.current
@@ -231,30 +251,44 @@ private fun TitleGrid(
     onRetry: (() -> Unit)? = null,
 ) {
     val favorites = LocalContext.current.favorites
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(130.dp),
-        state = state,
-        modifier = Modifier.fillMaxSize().focusRestorer(),
-        contentPadding = PaddingValues(start = EDGE_X, end = EDGE_X, top = 16.dp, bottom = EDGE_Y),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        items(titles, key = { it.id }) { title ->
-            TitleCard(title, title in favorites, onClick = { onOpen(title) })
-        }
-        if (message != null) {
-            item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
-                Column(
-                    Modifier.fillMaxWidth().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        stringResource(message),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (onRetry != null) Button(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = EDGE_Y - GAP).clipToBounds()) {
+        val height = (maxHeight - GAP * (ROWS + 1)) / ROWS
+        val nameHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() * 2 } + NAME_PADDING * 2
+        // As many columns as it takes for posters of about 2:3
+        val width = (height - nameHeight) * 2 / 3
+        val columns = ((maxWidth - EDGE_X * 2 + GAP) / (width + GAP)).roundToInt().coerceAtLeast(1)
+        // The grid goes slightly beyond what is shown, into the rows before and
+        // after: up and down only keep the column if the next row is there already
+        val hidden = 2.dp
+        val margin = hidden + GAP
+        val fullRows = with(LocalDensity.current) { margin.toPx() }.let { remember(it) { FullRows(it) } }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides fullRows) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = state,
+                modifier = Modifier.fillMaxWidth().requiredHeight(maxHeight + hidden * 2).focusRestorer(),
+                contentPadding = PaddingValues(horizontal = EDGE_X, vertical = margin),
+                horizontalArrangement = Arrangement.spacedBy(GAP),
+                verticalArrangement = Arrangement.spacedBy(GAP),
+            ) {
+                items(titles, key = { it.id }) { title ->
+                    TitleCard(title, title in favorites, onClick = { onOpen(title) }, Modifier.height(height))
+                }
+                if (message != null) {
+                    item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Text(
+                                stringResource(message),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            if (onRetry != null) Button(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+                        }
+                    }
                 }
             }
         }
@@ -262,16 +296,17 @@ private fun TitleGrid(
 }
 
 @Composable
-private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit) {
+private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
+        modifier = modifier,
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, MaterialTheme.colorScheme.border), shape = shape)),
         scale = CardDefaults.scale(focusedScale = 1.08f),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2 / 3f).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.surfaceVariant)) {
             AsyncImage(
                 model = title.poster,
                 contentDescription = null, // the name is right below
@@ -293,14 +328,24 @@ private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit) {
                 )
             }
         }
-        Text(
-            displayName(title.name),
-            Modifier.padding(10.dp),
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyMedium,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // The season has its own line, as the end of a long name is cut
+        val name = displayName(title.name)
+        val series = if (title.season != null) name.substringBeforeLast(" - ") else name
+        val season = name.removePrefix(series).removePrefix(" - ")
+        val lines = if (season.isEmpty()) 2 else 1
+        Column(Modifier.padding(NAME_PADDING)) {
+            CardText(series, lines)
+            if (season.isNotEmpty()) CardText(season, lines)
+        }
     }
 }
+
+@Composable
+private fun CardText(text: String, lines: Int) = Text(
+    text,
+    color = MaterialTheme.colorScheme.onSurface,
+    style = MaterialTheme.typography.bodySmall,
+    minLines = lines,
+    maxLines = lines,
+    overflow = TextOverflow.Ellipsis,
+)
