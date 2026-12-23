@@ -1,0 +1,334 @@
+package io.github.damienjacinto.fs11
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import android.view.KeyEvent
+import android.view.View
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.annotation.OptIn
+import androidx.core.view.isVisible
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.ui.PlayerView
+import java.io.IOException
+import java.util.Formatter
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Plays one film or episode: see [intent]. */
+@OptIn(UnstableApi::class)
+class PlayerActivity : ComponentActivity() {
+    private val scope = MainScope()
+    private lateinit var playerView: PlayerView
+    private lateinit var messageView: TextView
+    private lateinit var timeView: TextView
+
+    private var player: ExoPlayer? = null
+    private var loading: Job? = null
+    private var startTimer: Job? = null
+    private var firstImageAt: Long? = null // null until the player shows one
+    private var tracks: TrackSelectionParameters? = null // the audio and subtitles chosen
+    private var skipTo: Long? = null // where the remote is skipping to
+    private var skipping: Job? = null
+    private var hidingTime: Job? = null
+    private lateinit var id: String
+    private var version: Version? = null // for an episode
+    private var episode = 0
+    private var position = C.TIME_UNSET // where to start or resume
+    private var playWhenReady = true
+
+    /** Players to try, the current one first, with their embed pages. */
+    private var sources: List<Pair<Provider, String>> = emptyList()
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(base.inChosenLanguage())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.player)
+        playerView = findViewById(R.id.player)
+        messageView = findViewById(R.id.message)
+        timeView = findViewById(R.id.time)
+        // Without a previous video, that button goes back to the beginning
+        playerView.setShowNextButton(false)
+        playerView.setShowSubtitleButton(true)
+        // Back hides the controls before it leaves the video
+        val hideControls = onBackPressedDispatcher.addCallback(this, enabled = false) { playerView.hideController() }
+        playerView.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { hideControls.isEnabled = it == View.VISIBLE },
+        )
+        id = requireNotNull(intent.getStringExtra(EXTRA_ID))
+        version = intent.getStringExtra(EXTRA_VERSION)?.let(Version::valueOf)
+        episode = intent.getIntExtra(EXTRA_EPISODE, 0)
+        position = savedInstanceState?.getLong(STATE_POSITION, C.TIME_UNSET) ?: progress[video] ?: C.TIME_UNSET
+    }
+
+    /** What [progress] knows this video as: the same for all the versions of an episode. */
+    private val video get() = if (version == null) id else "$id/$episode"
+
+    override fun onStart() {
+        super.onStart()
+        load()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_POSITION, player?.currentPosition ?: position)
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    /** Left and right skip through the video, unless the controls need them. */
+    @SuppressLint("RestrictedApi") // a false alarm: this is public in Activity
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val step = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -SKIP
+            KeyEvent.KEYCODE_DPAD_RIGHT -> SKIP
+            else -> return super.dispatchKeyEvent(event)
+        }
+        val player = player
+        if (player == null || firstImageAt == null || playerView.isControllerFullyVisible) {
+            return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) skip(player, step)
+        return true
+    }
+
+    private fun skip(player: Player, step: Long) {
+        val duration = player.duration
+        if (duration == C.TIME_UNSET) return
+        val target = ((skipTo ?: player.currentPosition) + step).coerceIn(0, duration)
+        skipTo = target
+        showTime("${time(target)} / ${time(duration)}")
+        // Holding the key moves far at once, so only load where it ends
+        skipping?.cancel()
+        skipping = scope.launch {
+            delay(SKIP_PAUSE)
+            player.seekTo(target)
+            skipTo = null
+        }
+    }
+
+    private fun showTime(text: String) {
+        timeView.text = text
+        timeView.isVisible = true
+        hidingTime?.cancel()
+        hidingTime = scope.launch {
+            delay(TIME_SHOWN)
+            timeView.isVisible = false
+        }
+    }
+
+    private fun time(ms: Long): String = Util.getStringForTime(StringBuilder(), Formatter(Locale.ROOT), ms)
+
+    private fun load() {
+        loading?.cancel()
+        showMessage(getString(R.string.loading))
+        loading = scope.launch {
+            val site = currentSite.get()
+            val embeds = try {
+                withContext(Dispatchers.IO) { embeds(site) }
+            } catch (e: IOException) {
+                Log.e(TAG, "${describe()}: no answer from the site", e)
+                showMessage(getString(R.string.site_error))
+                return@launch
+            }
+            Log.i(TAG, "${describe()}: ${embeds.keys}")
+            sources = playersToTry(embeds, settings.firstPlayer, settings.backup)
+            playFirstSource(site)
+        }
+    }
+
+    private fun embeds(site: Site): Map<Provider, String> {
+        val version = version ?: return site.filmEmbeds(id)
+        return site.episodes(id)[version]?.find { it.number == episode }?.embeds.orEmpty()
+    }
+
+    private fun describe() = if (version == null) "Film $id" else "Series $id $version episode $episode"
+
+    /** Play the first of [sources] that gives a playlist. */
+    private suspend fun playFirstSource(site: Site) {
+        while (sources.isNotEmpty()) {
+            val (provider, embed) = sources.first()
+            val stream = try {
+                withContext(Dispatchers.IO) {
+                    provider.findPlaylist(WebHttp.get(embed, site.origin))?.let { Stream(it, embed) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                Log.e(TAG, "$provider: no answer", e)
+                null
+            }
+            if (stream != null) {
+                Log.i(TAG, "$provider: playing")
+                play(stream)
+                return
+            }
+            Log.w(TAG, "$provider: no video found")
+            dropFirstSource()
+        }
+        showMessage(getString(R.string.no_video))
+    }
+
+    private fun dropFirstSource() {
+        val failed = sources.first().first
+        sources = sources.drop(1)
+        val next = sources.firstOrNull()?.first ?: return
+        showMessage(getString(R.string.trying_player, failed.label, next.label))
+    }
+
+    private fun play(stream: Stream) {
+        val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("Referer" to stream.referer))
+        val media = HlsMediaSource.Factory(ResolvingDataSource.Factory(http, SignedUrls(stream.url)))
+            .setPlaylistParserFactory(TrackNames())
+            .createMediaSource(MediaItem.fromUri(stream.url))
+        val movie = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+        val player = ExoPlayer.Builder(this)
+            .setAudioAttributes(movie, true) // stops other apps' sound
+            .setSeekBackIncrementMs(SKIP)
+            .setSeekForwardIncrementMs(SKIP)
+            .build()
+        tracks?.let { player.trackSelectionParameters = it }
+        firstImageAt = null
+        this.player = player
+        playerView.player = player
+        player.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                val size = player.videoSize
+                Log.i(TAG, "First image: ${size.width}x${size.height} at ${player.currentPosition / 1000} s")
+                startTimer?.cancel()
+                showMessage("")
+                // Also called after a skip or a change of quality
+                if (firstImageAt != null) return
+                firstImageAt = SystemClock.elapsedRealtime()
+                if (position != C.TIME_UNSET && position > 0) showTime(getString(R.string.resuming, time(position)))
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                val chosen = tracks.groups.filter { it.isSelected && it.type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT) }
+                Log.i(TAG, "Tracks: ${chosen.map { it.getTrackFormat(0).label }}")
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playerView.keepScreenOn = isPlaying // no screen saver
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state != Player.STATE_ENDED) return
+                Log.i(TAG, "Finished")
+                finish()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Log.e(TAG, "${sources.first().first}: ${error.errorCodeName}", error)
+                val worked = firstImageAt?.let { SystemClock.elapsedRealtime() - it > WORKED } ?: false
+                if (worked) renewSource() else tryNextSource()
+            }
+        })
+        player.setMediaSource(media, position)
+        player.playWhenReady = playWhenReady
+        player.prepare()
+        // A server can also keep the player waiting without any error
+        startTimer = scope.launch {
+            val timeout = if (sources.size > 1) START_TIMEOUT else LAST_START_TIMEOUT
+            delay(timeout)
+            Log.w(TAG, "${sources.first().first}: no image after ${timeout / 1000} s")
+            tryNextSource()
+        }
+    }
+
+    /** Links expire, after 4 hours on Vidzy: get another one from the same player. */
+    private fun renewSource() {
+        Log.i(TAG, "${sources.first().first}: getting a new link")
+        stop()
+        showMessage(getString(R.string.loading))
+        loading = scope.launch { playFirstSource(currentSite.get()) }
+    }
+
+    private fun tryNextSource() {
+        stop() // keeps the position for the next player
+        dropFirstSource()
+        loading = scope.launch { playFirstSource(currentSite.get()) }
+    }
+
+    /** Stop loading or playing, and remember where the video was and its tracks. */
+    private fun stop() {
+        loading?.cancel()
+        startTimer?.cancel()
+        skipping?.cancel()
+        player?.let {
+            position = skipTo ?: it.currentPosition
+            tracks = it.trackSelectionParameters
+            if (it.duration != C.TIME_UNSET) progress.save(video, position, it.duration)
+            playWhenReady = it.playWhenReady
+            Log.i(TAG, "Stopped at ${position / 1000} s")
+            it.release()
+        }
+        skipTo = null
+        player = null
+        playerView.player = null
+        playerView.keepScreenOn = false
+    }
+
+    private fun showMessage(text: String) {
+        messageView.text = text
+        // These would cover it
+        val playing = text.isEmpty()
+        playerView.useController = playing
+        playerView.setShowBuffering(if (playing) PlayerView.SHOW_BUFFERING_WHEN_PLAYING else PlayerView.SHOW_BUFFERING_NEVER)
+        if (!playing) timeView.isVisible = false
+    }
+
+    companion object {
+        private const val EXTRA_ID = "id"
+        private const val EXTRA_VERSION = "version"
+        private const val EXTRA_EPISODE = "episode"
+        private const val STATE_POSITION = "position"
+        private const val SKIP = 10_000L // ms
+        private const val SKIP_PAUSE = 500L // ms
+        private const val TIME_SHOWN = 2_500L // ms
+        private const val WORKED = 30_000L // ms, long enough to trust a player again after an error
+        private const val START_TIMEOUT = 15_000L // ms
+        private const val LAST_START_TIMEOUT = 30_000L // nothing else to try, so wait longer
+
+        /** To play the film with this number on the site. */
+        fun intent(context: Context, filmId: String): Intent =
+            Intent(context, PlayerActivity::class.java).putExtra(EXTRA_ID, filmId)
+
+        /** To play an episode of the season with this number on the site. */
+        fun intent(context: Context, seasonId: String, version: Version, episode: Int): Intent =
+            intent(context, seasonId).putExtra(EXTRA_VERSION, version.name).putExtra(EXTRA_EPISODE, episode)
+    }
+}

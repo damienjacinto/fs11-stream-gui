@@ -51,8 +51,58 @@ jobs:
           path: ${{ matrix.package_path }}
           if-no-files-found: error
 
+  android:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Test
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      # An update must be signed with the same key as the version installed:
+      # scripts/android-key.sh creates it and stores it in these secrets
+      - name: Build the signed APK
+        id: apk
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          FS11_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No signing key in the repository secrets, so no APK. Run scripts/android-key.sh"
+            exit 0
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export FS11_VERSION="${GITHUB_REF_NAME#v}"; fi
+          export FS11_KEYSTORE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$FS11_KEYSTORE"' EXIT
+          echo "$KEYSTORE" | base64 --decode > "$FS11_KEYSTORE"
+          ./gradlew assembleRelease
+          mkdir -p ../dist
+          mv app/build/outputs/apk/release/app-release.apk ../dist/FS11Stream-AndroidTV.apk
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        if: steps.apk.outputs.built == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: FS11Stream-AndroidTV
+          path: dist/FS11Stream-AndroidTV.apk
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
 

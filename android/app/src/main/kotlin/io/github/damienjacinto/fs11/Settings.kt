@@ -1,0 +1,68 @@
+package io.github.damienjacinto.fs11
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import java.util.Locale
+
+/** The languages of the app; [tag] is null to follow the TV. */
+enum class Language(val tag: String?, val label: String?) {
+    AUTOMATIC(null, null),
+    ENGLISH("en", "English"),
+    FRENCH("fr", "Français"),
+}
+
+/** What the user chose on the settings screen. */
+class Settings(private val saved: SharedPreferences) {
+    var language by mutableStateOf(read(LANGUAGE, Language.AUTOMATIC))
+        private set
+
+    /** The player to try first. */
+    var firstPlayer by mutableStateOf(read(FIRST_PLAYER, Provider.entries.first()))
+        private set
+
+    /** Whether to try the other players when one fails. */
+    var backup by mutableStateOf(saved.getBoolean(BACKUP, true))
+        private set
+
+    fun choose(value: Language) {
+        language = value
+        saved.edit { putString(LANGUAGE, value.name) }
+    }
+
+    fun choose(value: Provider) {
+        firstPlayer = value
+        saved.edit { putString(FIRST_PLAYER, value.name) }
+    }
+
+    fun chooseBackup(value: Boolean) {
+        backup = value
+        saved.edit { putBoolean(BACKUP, value) }
+    }
+
+    private inline fun <reified T : Enum<T>> read(key: String, default: T): T {
+        val name = saved.getString(key, null)
+        return enumValues<T>().find { it.name == name } ?: default
+    }
+
+    private companion object {
+        const val LANGUAGE = "language"
+        const val FIRST_PLAYER = "first_player"
+        const val BACKUP = "backup"
+    }
+}
+
+/** The players to try, in order; without [backup], only one that has the video. */
+internal fun <T> playersToTry(embeds: Map<Provider, T>, first: Provider, backup: Boolean): List<Pair<Provider, T>> =
+    embeds.toList().sortedByDescending { it.first == first }.take(if (backup) embeds.size else 1)
+
+/** This context in the language chosen. */
+fun Context.inChosenLanguage(): Context {
+    val tag = settings.language.tag ?: return this
+    val change = Configuration().apply { setLocale(Locale.forLanguageTag(tag)) }
+    return createConfigurationContext(change)
+}

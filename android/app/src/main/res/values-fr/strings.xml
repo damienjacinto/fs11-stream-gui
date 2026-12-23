@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="films">Films</string>
+    <string name="series">Séries</string>
+    <string name="top_series">Top Séries</string>
+    <string name="season">Saison %1$s</string>
+    <string name="untitled">Sans titre</string>
+    <string name="loading_list">Chargement…</string>
+    <string name="list_error">La liste n\'a pas pu être chargée.</string>
+    <string name="no_titles">Aucun titre trouvé. Le site a peut-être changé.</string>
+    <string name="try_again">Réessayer</string>
+    <string name="search">Recherche</string>
+    <string name="search_hint">Rechercher un film ou une série…</string>
+    <string name="no_results">Aucun résultat.</string>
+    <string name="episode">Épisode %1$d</string>
+    <string name="loading_episodes">Chargement des épisodes…</string>
+    <string name="episodes_error">Impossible de charger les épisodes.</string>
+    <string name="no_episodes">Aucun épisode disponible pour le moment.</string>
+    <string name="loading">Chargement de la vidéo…</string>
+    <string name="trying_player">%1$s n\'a pas fonctionné. Essai avec %2$s…</string>
+    <string name="resuming">Reprise à %1$s</string>
+    <string name="no_video">Cette vidéo ne peut pas être lue pour le moment.</string>
+    <string name="site_error">Le site ne répond pas. Vérifie la connexion internet.</string>
+
+    <string name="favorites">Favoris</string>
+    <string name="favorite">Favori</string>
+    <string name="add_favorite">☆ Ajouter aux favoris</string>
+    <string name="remove_favorite">★ Retirer des favoris</string>
+    <string name="no_favorites">Aucun favori. Maintenez OK sur un film ou une série pour l\'ajouter.</string>
+
+    <string name="settings">Paramètres</string>
+    <string name="automatic">Automatique</string>
+    <string name="on">Activé</string>
+    <string name="off">Désactivé</string>
+    <string name="cancel">Annuler</string>
+    <string name="language">Langue</string>
+    <string name="first_player">Premier lecteur</string>
+    <string name="backup">Secours automatique</string>
+    <string name="backup_hint">Essaie l\'autre lecteur quand l\'un ne fonctionne pas.</string>
+    <string name="site_address">Adresse du site</string>
+    <string name="check_address">Vérifier</string>
+    <string name="checking">Vérification…</string>
+    <string name="address_hint">Autre adresse (vide : automatique)</string>
+    <string name="address_chosen">%1$s, choisie par vous</string>
+    <string name="address_announced">%1$s, trouvée sur fstream.info</string>
+    <string name="address_outdated">%1$s, la dernière connue : fstream.info n\'en a pas donné</string>
+    <string name="invalid_address">Cette adresse n\'est pas valide. Exemple : fs11.site</string>
+    <string name="reset_favorites">Réinitialiser les favoris</string>
+    <string name="remove_all">Tout retirer</string>
+    <string name="favorites_none">Aucun favori</string>
+    <plurals name="favorites_count">
+        <item quantity="one">%1$d favori</item>
+        <item quantity="many">%1$d favoris</item>
+        <item quantity="other">%1$d favoris</item>
+    </plurals>
+    <plurals name="reset_confirm">
+        <item quantity="one">Retirer %1$d favori ? Cette action est définitive.</item>
+        <item quantity="many">Retirer vos %1$d favoris ? Cette action est définitive.</item>
+        <item quantity="other">Retirer vos %1$d favoris ? Cette action est définitive.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,144 @@
+package io.github.damienjacinto.fs11
+
+import java.io.IOException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class SiteTest {
+    private fun embeds(answer: String) = Site("example.org", { url, referer, _ ->
+        assertEquals("https://example.org/engine/ajax/film_api.php?id=42", url)
+        assertEquals("https://example.org/", referer)
+        answer
+    }).filmEmbeds("42")
+
+    private fun page(html: String, category: Category = Category.FILMS, page: Int = 1, expectedUrl: String? = null) =
+        Site("example.org", { url, _, _ ->
+            if (expectedUrl != null) assertEquals(expectedUrl, url)
+            html
+        }).titles(category, page)
+
+    @Test
+    fun `titles are read with their posters`() {
+        val html = """
+            <a class="short-poster img-box with-mask" href="/index.php?newsid=1" alt="L&#039;Odyss&eacute;e  2"><i></i><img src="https://image.tmdb.org/1.jpg"></a>
+            <a class="short-poster" href="/index.php?newsid=2" alt="Relative"><img src="/uploads/2.jpg"></a>
+            <a class="short-poster" href="/index.php?newsid=3" alt="None"></a>
+            <a class="short-poster" href="/index.php?newsid=1" alt="Again"></a>
+            <a class="other" href="/index.php?newsid=4" alt="Not a title"></a>
+            <a class="short-poster" href="/index.php?do=cat" alt="No number"></a>"""
+        assertEquals(
+            listOf(
+                Title("1", "L'Odyssée 2", "https://image.tmdb.org/1.jpg", true),
+                Title("2", "Relative", "https://example.org/uploads/2.jpg", true),
+                Title("3", "None", null, true),
+            ),
+            page(html, Category.SERIES).titles,
+        )
+    }
+
+    @Test
+    fun `more pages follow only when a later one is linked`() {
+        val html = """<a class="short-poster" href="/index.php?newsid=1" alt="A"></a>
+            <a href="/index.php?cstart=2&amp;do=cat">2</a><a href="/index.php?cstart=3&amp;do=cat">3</a>"""
+        assertEquals(true, page(html, page = 2).hasMore)
+        assertEquals(false, page(html, page = 3).hasMore)
+        assertEquals(TitlePage(emptyList(), false), page("""<a href="/index.php?cstart=2">2</a>"""))
+    }
+
+    @Test
+    fun `pages have their own address`() {
+        page("", Category.TOP_SERIES, 1, "https://example.org/index.php?do=cat&category=s-tv")
+        page("", Category.TOP_SERIES, 2, "https://example.org/index.php?cstart=2&do=cat&category=s-tv")
+    }
+
+    @Test
+    fun `known players are kept in order`() {
+        val answer = """{"players":{"dood":{"default":"https://d/1"},"uqload":{"default":"https://u/1"},
+            "vidzy":{"default":"https://v/1","vostfr":"https://v/2"}}}"""
+        assertEquals(listOf(Provider.VIDZY to "https://v/1", Provider.UQLOAD to "https://u/1"), embeds(answer).toList())
+    }
+
+    @Test
+    fun `missing players are left out`() {
+        assertEquals(emptyMap<Provider, String>(), embeds("""{"players":[]}"""))
+        assertEquals(emptyMap<Provider, String>(), embeds("""{"players":{"vidzy":{"default":""},"uqload":[]}}"""))
+    }
+
+    /** A site that gives these answers to these paths. */
+    private fun site(vararg answers: Pair<String, String>) = Site("example.org", { url, _, form ->
+        val request = url.removePrefix("https://example.org/") + form?.let { " $it" }.orEmpty()
+        answers.toMap()[request] ?: throw IOException("Unexpected request: $request")
+    })
+
+    @Test
+    fun `episodes are sorted and only kept if they can be played`() {
+        val answer = """{"vf":{"10":{"vidzy":"https://v/10"},"2":{"premium":"https://p/2","uqload":"https://u/2"},
+            "3":{"voe":"https://o/3"},"x":{"vidzy":"https://v/x"}},"vostfr":[],"vo":{"1":{"vidzy":"https://v/1"}},
+            "info":{"2":{"title":"Épisode 2"},"10":{"title":"L&#039;Épisode 10 "}}}"""
+        assertEquals(
+            mapOf(
+                Version.VF to listOf(
+                    Episode(2, "", mapOf(Provider.UQLOAD to "https://u/2")),
+                    Episode(10, "L'Épisode 10", mapOf(Provider.VIDZY to "https://v/10")),
+                ),
+            ),
+            site("ep-data.php?id=42" to answer).episodes("42"),
+        )
+    }
+
+    @Test
+    fun `seasons are sorted with the current one`() {
+        val current = Title("42", "Show - Saison 2", "https://p/2", true)
+        val film = "engine/ajax/film_api.php?id=42"
+        val others = """[{"id":9,"title":"Show - Hors série","affiche":""},{"id":10,"title":"Show - Saison 10","affiche":"https://p/10"},
+            {"id":1,"title":"Show - Saison 1","affiche":"/1.jpg"},{"id":42,"title":"Again"},{"id":"x","title":"Bad"}]"""
+        val site = site(
+            film to """{"players":[],"meta":{"tagz":"s-7"}}""",
+            "engine/ajax/get_seasons.php?serie_tag=s-7&news_id=42" to others,
+        )
+        assertEquals(
+            listOf(
+                Title("1", "Show - Saison 1", "https://example.org/1.jpg", true),
+                current,
+                Title("10", "Show - Saison 10", "https://p/10", true),
+                Title("9", "Show - Hors série", "https://p/2", true),
+            ),
+            site.seasons(current),
+        )
+        for (meta in listOf("[]", """{"tagz":""}""", """{"tagz":"s-1&x=2"}""")) {
+            assertEquals(listOf(current), site(film to """{"players":[],"meta":$meta}""").seasons(current))
+        }
+    }
+
+    @Test
+    fun `search gives films and each season of series`() {
+        val html = """
+            <div class='search-item search-series' data-seasons='[{&quot;n&quot;:1,&quot;l&quot;:&quot;\/11-show-saison-1.html&quot;,&quot;p&quot;:&quot;https:\/\/p\/1&quot;},{&quot;n&quot;:2,&quot;l&quot;:&quot;\/12-show.html&quot;}]'>
+              <img src='https://p/show'><div class='search-title'>Show - Série</div></div>
+            <div class='search-item' onclick="location.href='/21-film.html'"><img src='https://p/film'><div class='search-title'>L&#039;Film</div></div>
+            <div class='search-item' onclick="location.href='/22-x.html'"><div class='search-title'>Other - Saison 3</div></div>
+            <div class='search-item' onclick="location.href='https://elsewhere/'"><div class='search-title'>Ad</div></div>
+            <div class='search-item search-more'>More</div>"""
+        val request = "engine/ajax/search.php {query=a & b, page=2}"
+        assertEquals(
+            TitlePage(
+                listOf(
+                    Title("11", "Show - Saison 1", "https://p/1", true),
+                    Title("12", "Show - Saison 2", "https://p/show", true),
+                    Title("21", "L'Film", "https://p/film", false),
+                    Title("22", "Other - Saison 3", null, true),
+                ),
+                hasMore = true,
+            ),
+            site(request to html).search("a & b", 2),
+        )
+        val nothing = "<div class='search-item'>Aucun résultat</div>"
+        assertEquals(TitlePage(emptyList(), false), site(request to nothing).search("a & b", 2))
+    }
+
+    @Test
+    fun `an answer that is not JSON is an error`() {
+        assertThrows(IOException::class.java) { embeds("<html>Just a moment</html>") }
+    }
+}

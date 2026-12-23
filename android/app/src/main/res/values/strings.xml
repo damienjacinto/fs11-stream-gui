@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">FS11 Stream</string>
+    <string name="films">Films</string>
+    <string name="series">Series</string>
+    <string name="top_series">Top Series</string>
+    <string name="season">Season %1$s</string>
+    <string name="untitled">Untitled</string>
+    <string name="loading_list">Loading…</string>
+    <string name="list_error">The list could not be loaded.</string>
+    <string name="no_titles">Nothing found. The site may have changed.</string>
+    <string name="try_again">Try again</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Search for a film or a series…</string>
+    <string name="no_results">Nothing found.</string>
+    <string name="episode">Episode %1$d</string>
+    <string name="loading_episodes">Loading the episodes…</string>
+    <string name="episodes_error">The episodes could not be loaded.</string>
+    <string name="no_episodes">No episode available yet.</string>
+    <string name="loading">Loading the video…</string>
+    <string name="trying_player">%1$s did not work. Trying %2$s…</string>
+    <string name="resuming">Resuming at %1$s</string>
+    <string name="no_video">This video cannot be played at the moment.</string>
+    <string name="site_error">The site is not answering. Check the internet connection.</string>
+
+    <string name="favorites">Favorites</string>
+    <string name="favorite">Favorite</string>
+    <string name="add_favorite">☆ Add to favorites</string>
+    <string name="remove_favorite">★ Remove favorite</string>
+    <string name="no_favorites">No favorites yet. Hold OK on a film or a series to add it.</string>
+
+    <string name="settings">Settings</string>
+    <string name="automatic">Automatic</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="cancel">Cancel</string>
+    <string name="language">Language</string>
+    <string name="first_player">First player</string>
+    <string name="backup">Automatic backup</string>
+    <string name="backup_hint">Tries the other player when one does not work.</string>
+    <string name="site_address">Site address</string>
+    <string name="check_address">Check again</string>
+    <string name="checking">Checking…</string>
+    <string name="address_hint">Another address (empty: automatic)</string>
+    <string name="address_chosen">%1$s, chosen by you</string>
+    <string name="address_announced">%1$s, found on fstream.info</string>
+    <string name="address_outdated">%1$s, the last one known: fstream.info did not give one</string>
+    <string name="invalid_address">This address is not valid. Example: fs11.site</string>
+    <string name="reset_favorites">Reset favorites</string>
+    <string name="remove_all">Remove all</string>
+    <string name="favorites_none">No favorites</string>
+    <plurals name="favorites_count">
+        <item quantity="one">%1$d favorite</item>
+        <item quantity="other">%1$d favorites</item>
+    </plurals>
+    <plurals name="reset_confirm">
+        <item quantity="one">Remove your favorite? This cannot be undone.</item>
+        <item quantity="other">Remove your %1$d favorites? This cannot be undone.</item>
+    </plurals>
+</resources>
