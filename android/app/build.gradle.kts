@@ -3,6 +3,17 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Set by the release workflow: the version, like 0.3.18, and the key to sign with
+val version: String? = System.getenv("FS11_VERSION")
+val keystore: String? = System.getenv("FS11_KEYSTORE")
+
+/** 0.3.18 is 318: Android only installs an update if its number is higher. */
+fun versionNumber(name: String): Int {
+    val parts = Regex("""(\d+)\.(\d{1,2})\.(\d{1,2})""").matchEntire(name) ?: error("Not a version: $name")
+    val (major, minor, patch) = parts.destructured
+    return major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
+}
+
 android {
     namespace = "io.github.damienjacinto.fs11"
     compileSdk {
@@ -13,8 +24,28 @@ android {
         applicationId = "io.github.damienjacinto.fs11"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = version?.let(::versionNumber) ?: 1
+        versionName = version ?: "dev"
+    }
+
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("FS11_KEYSTORE_PASSWORD")
+                keyAlias = "fs11"
+                keyPassword = storePassword // always the same in this kind of file
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release") // unsigned without a key
+        }
     }
 
     buildFeatures {

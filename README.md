@@ -191,10 +191,10 @@ npx nw gui/
 > The GUI plays videos through the Streamlink plugin, from **Vidzy** or **Uqload**. The other
 > providers (dood/voe/filmoon) are not used.
 
-## Android TV app (in progress)
+## Android TV app
 
 `android/` holds a native app for Android TV and Google TV (Android 8 or newer). It needs neither
-Streamlink nor VLC: it finds the video itself and plays it with Media3. For now it has
+Streamlink nor VLC: it finds the video itself and plays it with Media3. It has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload if that fails.
 
 In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
@@ -204,7 +204,16 @@ Holding OK on a poster adds it to the favorites, or removes it. The settings hav
 player to try first, the automatic backup, the site address and a reset of the favorites. Favorites
 and settings are separate from the desktop app's.
 
-Open the `android` folder in Android Studio, or build and install it from there with:
+To install it, copy `FS11Stream-AndroidTV.apk` from the
+[latest release](https://github.com/damienjacinto/fs11-stream-gui/releases/latest) to the TV and open
+it there, or send it from a computer once network debugging is on in the TV's developer options:
+
+```bash
+adb connect TV_ADDRESS
+adb install -r FS11Stream-AndroidTV.apk
+```
+
+To work on it, open the `android` folder in Android Studio, or build and install it from there with:
 
 ```bash
 ./gradlew installDebug
@@ -248,6 +257,16 @@ git push origin v0.3.0
 The [release workflow](.github/workflows/release.yml) builds on macOS, Windows,
 and Linux runners in parallel, packages each artifact, and attaches them to a
 GitHub Release. Users download the asset for their platform.
+
+It also builds the Android TV app, with the tag as its version, if the repository has a key to sign
+it. Create this key once, on your computer, with the [GitHub CLI](https://cli.github.com) signed in:
+
+```bash
+bash scripts/android-key.sh
+```
+
+Keep a copy of the key and its password: without them, the app can no longer be updated, only
+uninstalled and installed again.
 
 > **Note:** The `nw` npm package installs the NW.js runtime for the host platform,
 > so each CI runner automatically gets the correct runtime. Local cross-builds
