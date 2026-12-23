@@ -48,9 +48,10 @@ resolves relative URIs with `urljoin()`, which **drops the query string**, causi
 | Provider | Status |
 |----------|--------|
 | **Vidzy** | ✅ Works — plain HTTP, signed HLS |
-| uqload / dood / voe / filmoon | ⚠️ Anti-bot protected (JS challenge + age gate); video only loads in a genuine interactive browser |
+| **uqload** | ✅ Works, used when vidzy fails |
+| dood / voe / filmoon | ⚠️ Protected against bots or hide the video address; not played |
 
-The plugin tries providers in this order: `vidzy → uqload → dood → voe → filmoon`.
+The plugin tries `vidzy`, then `uqload`. `--fs11-provider uqload,vidzy` changes the order.
 
 ## Prerequisites
 
@@ -105,7 +106,7 @@ Streamlink opens the stream and launches VLC automatically.
 |--------|--------|-------------|
 | `--fs11-version` | films: `default`, `vostfr`, `vff`, `vfq`; series: `default`, `vf`, `vostfr`, `vo` | Audio/version variant (default: `default`) |
 | `--fs11-episode` | episode number | Episode to play, for series (default: first available) |
-| `--fs11-provider` | `auto`, `vidzy`, `uqload`, `dood`, `voe`, `filmoon` | Force a specific embed provider (default: `auto`) |
+| `--fs11-provider` | `auto`, or a list such as `vidzy,uqload` | Providers to try, in order (default: `auto`, all of them) |
 
 Example — watch the VOSTFR (subtitled) version:
 
@@ -174,6 +175,8 @@ npx nw gui/
 - **Settings**: the language (English by default, or French) and the site's domain. By default it is the one announced on
   [fstream.info](https://fstream.info/), read at each start. *Refresh* reads it again, and
   entering another domain replaces it (it is then no longer read at start)
+- **Players**: videos play from Vidzy, then from Uqload if that fails. The *Players* tab of the
+  settings changes the order or turns one off
 - **Files**: settings, logs and the browser profile are all in one `fs11-data` folder next to
   the app (at the root of the repo when run from source). *Settings* can put that folder
   somewhere else; the app then restarts, and only that choice stays in the default one
@@ -182,9 +185,8 @@ npx nw gui/
 - **Translations**: every text is in `gui/messages.js`; a language is one more block there
 - **Video server not answering**: the app retries twice, then says what went wrong
 
-> The GUI relies on the **Vidzy-based Streamlink plugin** for playback, which is the
-> reliable path. The anti-bot protected providers (uqload/dood/voe/filmoon) are not
-> used by the GUI.
+> The GUI plays videos through the Streamlink plugin, from **Vidzy** or **Uqload**. The other
+> providers (dood/voe/filmoon) are not used.
 
 ## Building & releasing
 

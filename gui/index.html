@@ -189,7 +189,15 @@
       margin: -0.375rem; /* the padding is only room for the focus outline */
     }
     #picker .tab > * { flex-shrink: 0; }
+    #picker .actions.save { margin-top: auto; justify-content: flex-end; } /* bottom right */
     #picker .tab[hidden] { display: none; }
+    #picker .list { display: flex; flex-direction: column; gap: 0.5rem; }
+    #picker .player { display: flex; align-items: center; gap: 0.5rem; }
+    #picker .player .name { flex: 1; font-size: 0.9375rem; }
+    #picker .player.off .name { opacity: 0.5; }
+    #picker .player .toggle { min-width: 6rem; }
+    #picker .player [aria-disabled="true"] { opacity: 0.3; cursor: default; }
+    html.tv #picker .player .name { font-size: 1.125rem; }
     #picker .log {
       flex: 1 1 8rem;
       min-height: 8rem;
@@ -551,6 +559,31 @@
       log("INFO", `Default domain: ${domain} (was ${defaultDomain})`);
       defaultDomain = domain;
       saveSetting("defaultDomain", domain);
+    }
+
+    // --- Players -----------------------------------------------------------
+    // The site's players that the plugin can play, in the default order. The
+    // user's order is a list of { id, enabled } in the settings.
+    const PLAYER_NAMES = { vidzy: "Vidzy", uqload: "Uqload" };
+    let players = readPlayers(settings.players);
+
+    function readPlayers(saved) {
+      const list = [];
+      for (const player of Array.isArray(saved) ? saved : []) {
+        const id = player && player.id;
+        if (!Object.hasOwn(PLAYER_NAMES, id) || list.some((other) => other.id === id)) continue;
+        list.push({ id, enabled: player.enabled !== false });
+      }
+      // Players added since the settings were saved go last
+      for (const id of Object.keys(PLAYER_NAMES)) {
+        if (!list.some((player) => player.id === id)) list.push({ id, enabled: true });
+      }
+      if (!list.some((player) => player.enabled)) list[0].enabled = true;
+      return list;
+    }
+
+    function enabledPlayers() {
+      return players.filter((player) => player.enabled).map((player) => player.id);
     }
 
     // Path of the first page of each category
@@ -929,14 +962,14 @@
     }
 
     // Returns [{ version, episodes: [{ number, title }] }], keeping only
-    // episodes on Vidzy, the one provider the plugin can play.
+    // episodes that one of the enabled players has.
     function parseEpisodes(json) {
       const data = JSON.parse(json);
       const info = data.info || {};
       return Object.keys(VERSION_LABELS).map((version) => ({
         version,
         episodes: Object.entries(data[version] || {})
-          .filter(([number, embeds]) => /^\d+$/.test(number) && embeds && embeds.vidzy)
+          .filter(([number, embeds]) => /^\d+$/.test(number) && embeds && enabledPlayers().some((id) => embeds[id]))
           .map(([number]) => ({
             number: Number(number),
             // Untitled episodes come as "Épisode N", which the label already says
@@ -1091,6 +1124,7 @@
           </div>
           <div class="tabs" role="tablist">
             <button type="button" class="active" role="tab" aria-selected="true" data-show-tab="general" data-i18n="general"></button>
+            <button type="button" role="tab" aria-selected="false" data-show-tab="players" data-i18n="players"></button>
             <button type="button" role="tab" aria-selected="false" data-show-tab="logs" data-i18n="logs"></button>
           </div>
           <div class="tab" data-tab="general">
@@ -1110,9 +1144,14 @@
               <button type="button" class="nav-btn" data-action="browse" data-i18n="browse"></button>
               <button type="button" class="nav-btn" data-action="show" data-i18n="openFolder"></button>
             </div>
-            <div class="actions">
+            <div class="actions save">
               <button type="submit" class="nav-btn active" data-i18n="save"></button>
             </div>
+          </div>
+          <div class="tab" data-tab="players" hidden>
+            <div class="note" data-i18n="playersHelp"></div>
+            <div class="list"></div>
+            <div class="note" id="players-note" role="status"></div>
           </div>
           <div class="tab" data-tab="logs" hidden>
             <div class="log" tabindex="0"></div>
@@ -1173,6 +1212,7 @@
           button.setAttribute("aria-selected", String(button.dataset.showTab === name));
         }
         if (name === "logs") showLogs();
+        if (name === "players") showPlayers(form.querySelector('[data-tab="players"]'));
       };
       // Returns whether the app is about to restart, or null if refused
       const setFolder = (folder) => {
@@ -1280,6 +1320,73 @@
       pickerEl.hidden = false;
       gridEl.inert = true;
       input.focus();
+    }
+
+    // Fill the Players tab `tabEl`. Changes are saved at once.
+    function showPlayers(tabEl, message = "", isError = false) {
+      const listEl = tabEl.querySelector(".list");
+      const note = tabEl.querySelector("#players-note");
+      note.textContent = message;
+      note.classList.toggle("error", isError);
+      listEl.textContent = "";
+      const make = (className, text, title, onClick) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `nav-btn ${className}`;
+        button.textContent = text;
+        if (title) {
+          button.title = title;
+          button.setAttribute("aria-label", title);
+        }
+        button.addEventListener("click", onClick);
+        return button;
+      };
+      // Save `list` and show it, with the focus kept on the same button
+      const apply = (list, id, className) => {
+        if (!list.some((player) => player.enabled)) {
+          showPlayers(tabEl, t("playersOne"), true);
+        } else {
+          players = list;
+          saveSetting("players", players);
+          log("INFO", `Players: ${enabledPlayers().join(", ")}`);
+          showPlayers(tabEl, t("playersSaved", { players: enabledPlayers().map((name) => PLAYER_NAMES[name]).join(", ") }));
+        }
+        focusEl(listEl.querySelector(`[data-player="${id}"] .${className}`));
+      };
+      players.forEach(({ id, enabled }, index) => {
+        const name = PLAYER_NAMES[id];
+        const row = document.createElement("div");
+        row.className = "player";
+        row.classList.toggle("off", !enabled);
+        row.dataset.player = id;
+        const label = document.createElement("span");
+        label.className = "name";
+        label.textContent = `${index + 1}. ${name}`;
+        const move = (className, text, title, step) => {
+          const possible = index + step >= 0 && index + step < players.length;
+          const button = make(className, text, title, () => {
+            if (!possible) return;
+            const list = [...players];
+            [list[index], list[index + step]] = [list[index + step], list[index]];
+            apply(list, id, className);
+          });
+          button.setAttribute("aria-disabled", String(!possible));
+          return button;
+        };
+        const toggle = make("toggle", t(enabled ? "playerOn" : "playerOff"), "", () => {
+          apply(players.map((player) => (player.id === id ? { id, enabled: !enabled } : player)), id, "toggle");
+        });
+        toggle.classList.toggle("active", enabled);
+        toggle.setAttribute("aria-pressed", String(enabled));
+        toggle.setAttribute("aria-label", `${name}: ${toggle.textContent}`);
+        row.append(
+          label,
+          move("up", "▲", t("moveUp", { player: name }), -1),
+          move("down", "▼", t("moveDown", { player: name }), 1),
+          toggle,
+        );
+        listEl.appendChild(row);
+      });
     }
 
     // Fill the Logs tab `tabEl`. Returns the function to call when it is shown,
@@ -1549,6 +1656,12 @@
       return { message: t("streamlinkStopped", { code }) };
     }
 
+    // The player that gave the stream, from what streamlink printed.
+    function usedPlayer(output) {
+      const id = (/Resolved streams via (\w+)/.exec(output) || [])[1];
+      return Object.hasOwn(PLAYER_NAMES, id) ? id : null;
+    }
+
     // `episode` is { version, number } for series, omitted for films.
     function launchStream(card, episode) {
       // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
@@ -1571,10 +1684,13 @@
         url,
         "best",
       ];
-      runStreamlink(launch, label, args, 1);
+      runStreamlink(launch, label, args, 1, enabledPlayers());
     }
 
-    function runStreamlink(current, label, args, attempt) {
+    // The plugin tries `order`, a list of players, until one gives a stream. If
+    // that stream then fails to open, this starts again with the players left.
+    function runStreamlink(current, label, baseArgs, attempt, order) {
+      const args = ["--fs11-provider", order.join(","), ...baseArgs];
       // A newer launch takes over the status bar
       const show = (msg, type) => { if (launch === current) setStatus(msg, type); };
       show(t("launching", { title: label }) + (attempt > 1 ? ` ${t("attempt", { attempt, max: MAX_ATTEMPTS })}` : ""), "success");
@@ -1611,7 +1727,11 @@
         if (!/Starting player/.test(readOutput())) return;
         clearInterval(watcher);
         current.starting = false;
-        show(t("playing", { title: label }), "success");
+        const player = usedPlayer(readOutput());
+        log("INFO", `Playing with ${player || "?"}`);
+        // Say so when it is not the usual player
+        const backup = player && player !== enabledPlayers()[0] ? ` (${PLAYER_NAMES[player]})` : "";
+        show(t("playing", { title: label }) + backup, "success");
       }, 500);
       const finish = () => {
         clearInterval(watcher);
@@ -1640,11 +1760,20 @@
         // Keep the reason, without the temporary access keys of the URLs
         const reason = output.split(/\r?\n/).filter((line) => /error/i.test(line)).join(" | ");
         log("ERROR", `streamlink: ${reason.replace(/\?[^\s)|]*/g, "?…").slice(0, 1000)}`);
+        const failed = usedPlayer(output);
+        const left = order.slice(order.indexOf(failed) + 1);
+        if (failed && left.length && !/Starting player/.test(output) && launch === current) {
+          log("INFO", `${failed} failed, trying ${left.join(", ")}`);
+          runStreamlink(current, label, baseArgs, attempt, left);
+          // After it, to replace its "Starting" message
+          show(t("tryingPlayer", { failed: PLAYER_NAMES[failed], next: PLAYER_NAMES[left[0]] }), "error");
+          return;
+        }
         const { message, retry } = explainFailure(output, code);
         if (retry && attempt < MAX_ATTEMPTS && launch === current) {
           show(t("retryIn", { reason: message, seconds: RETRY_DELAY / 1000 }), "error");
           setTimeout(() => {
-            if (launch === current) runStreamlink(current, label, args, attempt + 1);
+            if (launch === current) runStreamlink(current, label, baseArgs, attempt + 1, enabledPlayers());
           }, RETRY_DELAY);
           return;
         }
