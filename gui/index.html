@@ -203,6 +203,8 @@
     }
     #picker .episodes { overflow-y: auto; display: flex; flex-direction: column; gap: 0.375rem; }
     #picker .episode { text-align: left; padding: 0.625rem 0.875rem; flex-shrink: 0; }
+    #picker .genres { flex-wrap: wrap; overflow-y: auto; padding: 0.375rem; margin: -0.375rem; }
+    #genre-btn { margin-left: 1rem; }
     /* Settings share the picker's overlay */
     /* Same size on every tab, so that switching does not move anything */
     #picker form { max-width: 45rem; height: min(100%, 36rem); }
@@ -320,6 +322,7 @@
     <button class="nav-btn" data-order="topRated" data-i18n="topRated">Top rated</button>
     <button class="nav-btn" data-order="mostWatched" data-i18n="mostWatched">Most watched</button>
     <button class="nav-btn" data-order="aToZ" data-i18n="aToZ">A to Z</button>
+    <button id="genre-btn" class="nav-btn"></button>
   </div>
   <div id="lists">
     <div id="grid"></div>
@@ -530,6 +533,7 @@
       document.documentElement.lang = code;
       translate(document);
       renderInfo();
+      showGenre();
       setStatus(t("languageChanged"), "success");
     }
 
@@ -722,10 +726,48 @@
       if (index >= 0) focusEl(gridEl.querySelectorAll(".card")[Math.min(index, favorites.length - 1)]) || focusHeader();
     }
 
+    // The genres of the site's menus, with the names of their lists of films
+    // and of series; null if there is none
+    const GENRES = {
+      action: ["actions", "action-serie-"],
+      adventure: ["aventures", "aventure-series-"],
+      animation: ["animations", "animation-serie-"],
+      biopic: ["biopics", "serie-biopic-"],
+      comedy: ["comedies", "comedie-serie-"],
+      crime: ["policiers", "policier-series-"],
+      documentary: ["documentaires", "documentaire-serie-"],
+      drama: ["drames", "drame-serie-"],
+      family: ["familles", "familles-series-"],
+      fantasy: ["fantastiques", "fantastique-series-"],
+      historical: ["historiques", "serie-historiques-"],
+      horror: ["epouvante-horreurs", "horreur-serie-"],
+      kDrama: [null, "k-drama-"],
+      legal: [null, "judiciare-series-"],
+      liveShows: ["spectacle", null],
+      martialArts: ["art-martiaux", null],
+      medical: [null, "medical-series-"],
+      realityTv: [null, "streaming-tv-realits"],
+      romance: ["romances", "romance-series-"],
+      scienceFiction: ["science-fictions", "science-fiction-series-"],
+      spy: ["espionnages", null],
+      thriller: ["thrillers", "thriller-series-"],
+      war: ["guerres", null],
+      western: ["westerns", "western-series-"],
+    };
+    const chosenGenres = {}; // by category, until the app is closed
+
+    function genreSlug(genre, cat) {
+      return GENRES[genre][cat === SERIES_CATEGORY ? 1 : 0];
+    }
+
+    // The only genre that is not a category for the site
+    const isFieldGenre = (genre) => genre === "liveShows";
+
     // The categories are named as in the site's addresses
-    function categoryPageUrl(cat, page) {
+    function categoryPageUrl(cat, page, genre) {
       const start = page > 1 ? `cstart=${page}&` : "";
-      return siteUrl(`/index.php?${start}do=cat&category=${cat}`);
+      const slug = genre ? genreSlug(genre, cat) : cat;
+      return siteUrl(`/index.php?${start}${isFieldGenre(genre) ? "do=xfsearch&xfname=genre-1&xf=" : "do=cat&category="}${slug}`);
     }
 
     // The orders of the categories, by the names the site gives them; newest
@@ -741,14 +783,15 @@
     const sortEl = document.getElementById("sort");
 
     // The site remembers the order for the session; without one, each page needs it
-    function fetchCategoryPage(cat, page, order) {
+    function fetchCategoryPage(cat, page, order, genre) {
       const sort = ORDERS[order];
-      return fetchHtml(categoryPageUrl(cat, page), {
+      const kind = isFieldGenre(genre) ? "xfsearch" : "cat";
+      return fetchHtml(categoryPageUrl(cat, page, genre), {
         form: sort && {
           dlenewssortby: sort[0],
           dledirection: sort[1],
-          set_new_sort: "dle_sort_cat",
-          set_direction_sort: "dle_direction_cat",
+          set_new_sort: `dle_sort_${kind}`,
+          set_direction_sort: `dle_direction_${kind}`,
         },
       });
     }
@@ -1183,14 +1226,16 @@
         return;
       }
       const order = chosenOrders[cat] || defaultOrder;
-      for (const btn of sortEl.querySelectorAll("button")) btn.classList.toggle("active", btn.dataset.order === order);
+      const genre = chosenGenres[cat];
+      showGenre();
+      for (const btn of sortEl.querySelectorAll("[data-order]")) btn.classList.toggle("active", btn.dataset.order === order);
       showLoading();
       setStatus(t("loadingCategory"));
       try {
         await domainReady;
         if (load !== currentLoad) return;
-        log("INFO", `Fetching: ${categoryPageUrl(cat, 1)} by ${order}`);
-        const html = await fetchCategoryPage(cat, 1, order);
+        log("INFO", `Fetching: ${categoryPageUrl(cat, 1, genre)} by ${order}`);
+        const html = await fetchCategoryPage(cat, 1, order, genre);
         if (load !== currentLoad) return;
         log("INFO", `Fetched ${html.length} bytes`);
         const series = cat === SERIES_CATEGORY;
@@ -1208,7 +1253,7 @@
         startList(
           { cards, hasMore: hasLaterPage(html, 1) },
           async (page) => {
-            const pageHtml = await fetchCategoryPage(cat, page, order);
+            const pageHtml = await fetchCategoryPage(cat, page, order, genre);
             return { cards: parseCards(pageHtml, series), hasMore: hasLaterPage(pageHtml, page) };
           },
           (count) => t("itemsLoaded", { count }),
@@ -1880,7 +1925,7 @@
     }
 
     function focusSort() {
-      return !sortEl.hidden && focusEl(sortEl.querySelector(".active"));
+      return !sortEl.hidden && focusEl(sortEl.querySelector("[data-order].active"));
     }
 
     // Column kept while moving up and down, so that passing a short row does
@@ -2216,12 +2261,59 @@
     });
 
     sortEl.addEventListener("click", (e) => {
-      const btn = e.target.closest("button");
+      const btn = e.target.closest("[data-order]");
       if (!btn || btn.classList.contains("active")) return;
       const { cat } = document.querySelector(".cat-btn.active").dataset;
       chosenOrders[cat] = btn.dataset.order;
       loadCategory(cat);
     });
+
+    const genreBtn = document.getElementById("genre-btn");
+    genreBtn.addEventListener("click", openGenres);
+
+    // The genre of the category on screen, on its button
+    function showGenre() {
+      const genre = chosenGenres[document.querySelector(".cat-btn.active").dataset.cat];
+      genreBtn.textContent = `${t("genre", { name: t(genre ? `genre_${genre}` : "allGenres") })} ▾`;
+      genreBtn.classList.toggle("active", Boolean(genre));
+    }
+
+    // Choose a genre, in the same overlay as the episodes
+    function openGenres() {
+      closePicker();
+      pickerOpener = genreBtn;
+      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      pickerEl.innerHTML = `
+        <div class="panel">
+          <div class="top">
+            <h2 data-i18n="genres"></h2>
+            <button class="nav-btn" data-i18n="close"></button>
+          </div>
+          <div class="versions genres"></div>
+        </div>`;
+      translate(pickerEl);
+      pickerEl.querySelector("button").addEventListener("click", closePicker);
+      const names = Object.keys(GENRES).filter((genre) => genreSlug(genre, cat)).map((genre) => [genre, t(`genre_${genre}`)]);
+      names.sort((a, b) => a[1].localeCompare(b[1], language));
+      const row = pickerEl.querySelector(".genres");
+      for (const [genre, name] of [[undefined, t("allGenres")], ...names]) {
+        const button = document.createElement("button");
+        button.className = "nav-btn";
+        button.textContent = name;
+        button.classList.toggle("active", genre === chosenGenres[cat]);
+        button.addEventListener("click", () => {
+          closePicker();
+          if (genre === chosenGenres[cat]) return;
+          chosenGenres[cat] = genre;
+          loadCategory(cat);
+        });
+        row.appendChild(button);
+      }
+      placePicker();
+      pickerEl.hidden = false;
+      gridEl.inert = true;
+      focusEl(row.querySelector(".active"));
+    }
 
     // Search: use the site's live search endpoint. The old search page
     // (index.php?do=search) now redirects to the home page.

@@ -171,7 +171,16 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                                 model.sort(category, it)
                                 state.requestScrollToItem(0)
                             },
-                        )
+                        ) {
+                            GenreFilter(
+                                category,
+                                model.genre(category),
+                                onSelect = {
+                                    model.filter(category, it)
+                                    state.requestScrollToItem(0)
+                                },
+                            )
+                        }
                         LaunchedEffect(list) { list.loadMore() }
                         // A new grid for each order, so that none selects a title of another
                         key(list) { SiteGrid(list, state, R.string.no_titles, onOpen) }
@@ -183,7 +192,7 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
 }
 
 @Composable
-private fun SortRow(order: Order, onSelect: (Order) -> Unit) {
+private fun SortRow(order: Order, onSelect: (Order) -> Unit, filter: @Composable () -> Unit) {
     val labels = Order.entries.associateWith { stringResource(it.label) }
     Row(
         Modifier.padding(horizontal = EDGE_X, vertical = 8.dp),
@@ -196,6 +205,7 @@ private fun SortRow(order: Order, onSelect: (Order) -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Choice(Order.entries, order, label = labels::getValue, onSelect = onSelect)
+        filter()
     }
 }
 

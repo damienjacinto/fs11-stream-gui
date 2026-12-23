@@ -201,7 +201,7 @@ internal fun <T> Choice(
             Option(
                 label(option),
                 isSelected = option == selected,
-                onSelect = { onSelect(option) },
+                onSelect = { if (option != selected) onSelect(option) },
                 modifier = if (option == selected) Modifier.focusRequester(current) else Modifier,
             )
         }
@@ -214,7 +214,7 @@ internal fun Option(label: String, isSelected: Boolean, onSelect: () -> Unit, mo
     val colors = MaterialTheme.colorScheme
     FilterChip(
         selected = isSelected,
-        onClick = { if (!isSelected) onSelect() },
+        onClick = onSelect,
         modifier = modifier,
         colors = FilterChipDefaults.colors(
             contentColor = colors.onSurfaceVariant,
