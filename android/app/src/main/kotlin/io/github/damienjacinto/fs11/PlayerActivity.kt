@@ -17,6 +17,7 @@ import androidx.annotation.OptIn
 import androidx.core.view.isVisible
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -26,7 +27,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.PlayerView
 import java.io.IOException
@@ -243,6 +247,7 @@ class PlayerActivity : ComponentActivity() {
         val movie = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(movie, true) // stops other apps' sound
+            .setLoadControl(loadControl())
             .setSeekBackIncrementMs(SKIP)
             .setSeekForwardIncrementMs(SKIP)
             .build()
@@ -250,6 +255,15 @@ class PlayerActivity : ComponentActivity() {
         firstImageAt = null
         this.player = player
         playerView.player = player
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                Log.i(TAG, "Quality: ${format.width}x${format.height} at ${player.currentPosition / 1000} s")
+            }
+        })
         player.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 val size = player.videoSize
@@ -272,6 +286,9 @@ class PlayerActivity : ComponentActivity() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_BUFFERING && firstImageAt != null) {
+                    Log.i(TAG, "Waiting for the video at ${player.currentPosition / 1000} s")
+                }
                 if (state != Player.STATE_ENDED) return
                 Log.i(TAG, "Finished")
                 finish()
@@ -294,6 +311,17 @@ class PlayerActivity : ComponentActivity() {
             tryNextSource()
         }
     }
+
+    /** Loads far ahead, as memory allows: the servers are slow at times. */
+    private fun loadControl() = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            LOADED_AHEAD,
+            LOADED_AHEAD,
+            DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+            LOADED_AFTER_WAIT,
+        )
+        .setTargetBufferBytes((Runtime.getRuntime().maxMemory() / 3).coerceAtMost(MAX_LOADED_BYTES).toInt())
+        .build()
 
     /** Links expire, after 4 hours on Vidzy: get another one from the same player. */
     private fun renewSource() {
@@ -319,7 +347,7 @@ class PlayerActivity : ComponentActivity() {
             tracks = it.trackSelectionParameters
             if (it.duration != C.TIME_UNSET) progress.save(video, position, it.duration)
             playWhenReady = it.playWhenReady
-            Log.i(TAG, "Stopped at ${position / 1000} s")
+            Log.i(TAG, "Stopped at ${position / 1000} s, ${it.totalBufferedDuration / 1000} s loaded ahead")
             it.release()
         }
         skipTo = null
@@ -338,6 +366,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val LOADED_AHEAD = 5 * 60_000 // ms
+        private const val LOADED_AFTER_WAIT = 8_000 // ms, so as not to stop again at once
+        private const val MAX_LOADED_BYTES = 200L * 1024 * 1024
         private const val EXTRA_ID = "id"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_POSTER = "poster"
