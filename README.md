@@ -194,8 +194,8 @@ npx nw gui/
 ## Android TV app (in progress)
 
 `android/` holds a native app for Android TV and Google TV (Android 8 or newer). It needs neither
-Streamlink nor VLC: it finds the video itself and plays it with Media3. For now it lists the
-films and series, and plays films, from Vidzy, then from Uqload if that fails.
+Streamlink nor VLC: it finds the video itself and plays it with Media3. For now it has
+the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload if that fails.
 
 Open the `android` folder in Android Studio, or build and install it from there with:
 

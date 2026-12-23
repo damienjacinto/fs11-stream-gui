@@ -1,15 +1,33 @@
 package io.github.damienjacinto.fs11
 
+import android.util.Log
 import java.io.IOException
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.parser.Parser
 
 /** A film, or one season of a series. */
-data class Title(val id: String, val name: String, val poster: String?, val isSeries: Boolean)
+data class Title(val id: String, val name: String, val poster: String?, val isSeries: Boolean) {
+    /** The number of the season, if the name has one. */
+    val season: Int? get() = SEASON.find(name)?.groupValues?.get(1)?.toIntOrNull()
+}
+
+internal val SEASON = Regex("""\bsaison\s+(\d+)""", RegexOption.IGNORE_CASE)
 
 /** One page of a list, and whether another one follows. */
 data class TitlePage(val titles: List<Title>, val hasMore: Boolean)
+
+/** An episode in one version. [name] is empty if it only has a number. */
+data class Episode(val number: Int, val name: String, val embeds: Map<Provider, String>)
+
+/** The site also has "vo", left out because its Vidzy videos time out. */
+enum class Version(val id: String, val label: String) {
+    VF("vf", "VF"),
+    VOSTFR("vostfr", "VOSTFR"),
+}
 
 /** The site's lists. [slug] names them in the address of their pages. */
 enum class Category(val slug: String, val isSeries: Boolean) {
@@ -29,17 +47,7 @@ class Site(private val domain: String, private val http: Http) {
         val document = Jsoup.parse(html)
         val titles = document.select("a.short-poster[href]").mapNotNull { link ->
             val id = NEWS_ID.find(link.attr("href"))?.groupValues?.get(1) ?: return@mapNotNull null
-            val poster = link.selectFirst("img")?.attr("src").orEmpty()
-            Title(
-                id = id,
-                name = link.attr("alt").replace(SPACES, " ").trim(),
-                poster = when {
-                    poster.startsWith("https://") -> poster
-                    poster.startsWith("/") && !poster.startsWith("//") -> origin + poster.drop(1)
-                    else -> null
-                },
-                isSeries = category.isSeries,
-            )
+            Title(id, clean(link.attr("alt")), posterUrl(link.selectFirst("img")?.attr("src")), category.isSeries)
         }
         val hasMore = document.select("a[href*=cstart=]").any { link ->
             (PAGE.find(link.attr("href"))?.groupValues?.get(1)?.toIntOrNull() ?: 0) > page
@@ -49,23 +57,115 @@ class Site(private val domain: String, private val http: Http) {
 
     /** The embed page of a film on each player that has it. Empty if there is none yet. */
     fun filmEmbeds(id: String): Map<Provider, String> {
-        val text = http.get("${origin}engine/ajax/film_api.php?id=$id", origin)
-        val json = try {
-            JSONObject(text)
-        } catch (e: JSONException) {
-            throw IOException("Unexpected answer from the site", e)
+        val players = json("engine/ajax/film_api.php?id=$id", ::JSONObject).optJSONObject("players")
+        return embeds { players?.optJSONObject(it.id)?.optString("default") }
+    }
+
+    /** The episodes of a season that can be played, by version, in order. */
+    fun episodes(id: String): Map<Version, List<Episode>> {
+        val json = json("ep-data.php?id=$id", ::JSONObject)
+        val info = json.optJSONObject("info")
+        return Version.entries.associateWith { version ->
+            // PHP writes an empty object as [], which optJSONObject turns into null
+            val episodes = json.optJSONObject(version.id) ?: JSONObject()
+            episodes.keys().asSequence().mapNotNull { key ->
+                val number = key.toIntOrNull() ?: return@mapNotNull null
+                val players = episodes.optJSONObject(key)
+                val embeds = embeds { players?.optString(it.id) }
+                // Unnamed episodes come as "Épisode N"
+                val name = clean(info?.optJSONObject(key)?.optString("title").orEmpty()).takeUnless(UNNAMED::matches)
+                if (embeds.isEmpty()) null else Episode(number, name.orEmpty(), embeds)
+            }.sortedBy { it.number }.toList()
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    /**
+     * Every season of a series, [title] included, in order. The site has one
+     * entry for each; they share a tag, found with the first request.
+     */
+    fun seasons(title: Title): List<Title> {
+        val meta = json("engine/ajax/film_api.php?id=${title.id}", ::JSONObject).optJSONObject("meta")
+        val tag = meta?.optString("tagz").orEmpty()
+        if (!TAG_FORMAT.matches(tag)) return listOf(title)
+        val others = json("engine/ajax/get_seasons.php?serie_tag=$tag&news_id=${title.id}", ::JSONArray)
+        val seasons = (0 until others.length()).mapNotNull { index ->
+            val season = others.optJSONObject(index) ?: return@mapNotNull null
+            val id = season.optString("id").takeIf(NUMBER::matches) ?: return@mapNotNull null
+            Title(id, clean(season.optString("title")), posterUrl(season.optString("affiche")) ?: title.poster, true)
         }
-        // PHP writes an empty object as [], which optJSONObject turns into null
-        val players = json.optJSONObject("players") ?: return emptyMap()
-        return buildMap {
-            for (provider in Provider.entries) {
-                val url = players.optJSONObject(provider.id)?.optString("default").orEmpty()
-                if (url.startsWith("https://")) put(provider, url)
-            }
+        // Specials and the like have no number, and go last
+        return (listOf(title) + seasons).distinctBy { it.id }.sortedBy { it.season ?: Int.MAX_VALUE }
+    }
+
+    /** One page of search results; a series gives one title for each season. */
+    fun search(query: String, page: Int): TitlePage {
+        val html = http.request(
+            "${origin}engine/ajax/search.php", origin, mapOf("query" to query, "page" to page.toString()),
+        )
+        val titles = Jsoup.parse(html).select(".search-item").flatMap { item ->
+            // Other rows say "no results" or "show more"
+            val name = clean(item.selectFirst(".search-title")?.text() ?: return@flatMap emptyList())
+            val poster = posterUrl(item.selectFirst("img")?.attr("src"))
+            if (item.hasAttr("data-seasons")) searchSeasons(item, name, poster) else listOfNotNull(
+                // Some seasons are listed on their own, like films
+                pageId(ONCLICK.find(item.attr("onclick"))?.groupValues?.get(1))?.let { id ->
+                    Title(id, name, poster, isSeries = SERIES_NAME.containsMatchIn(name))
+                },
+            )
+        }
+        // The site ends a page with a "show more" row when another follows
+        return TitlePage(titles.distinctBy { it.id }, "search-more" in html && titles.isNotEmpty())
+    }
+
+    private fun searchSeasons(item: Element, name: String, poster: String?): List<Title> {
+        val seasons = try {
+            JSONArray(item.attr("data-seasons"))
+        } catch (e: JSONException) {
+            Log.e(TAG, "Bad seasons for $name", e)
+            return emptyList()
+        }
+        val series = name.replace(SERIES_SUFFIX, "")
+        return (0 until seasons.length()).mapNotNull { index ->
+            val season = seasons.optJSONObject(index) ?: return@mapNotNull null
+            val id = pageId(season.optString("l")) ?: return@mapNotNull null
+            Title(id, "$series - Saison ${season.optString("n")}", posterUrl(season.optString("p")) ?: poster, true)
         }
     }
 
+    private fun <T> json(path: String, parse: (String) -> T): T {
+        val text = http.get(origin + path, origin)
+        return try {
+            parse(text)
+        } catch (e: JSONException) {
+            throw IOException("Unexpected answer from the site", e)
+        }
+    }
+
+    /** The embed page on each player that [url] knows, in the order to try them. */
+    private fun embeds(url: (Provider) -> String?): Map<Provider, String> = buildMap {
+        for (provider in Provider.entries) url(provider)?.takeIf { it.startsWith("https://") }?.let { put(provider, it) }
+    }
+
+    private fun posterUrl(source: String?): String? = when {
+        source == null -> null
+        source.startsWith("https://") -> source
+        source.startsWith("/") && !source.startsWith("//") -> origin + source.drop(1)
+        else -> null
+    }
+
+    /** The number in the address of a title's page: /123-name.html */
+    private fun pageId(path: String?): String? = path?.let { PAGE_ID.find(it)?.groupValues?.get(1) }
+
+    private fun clean(name: String) = Parser.unescapeEntities(name, false).replace(SPACES, " ").trim()
+
     private companion object {
+        val NUMBER = Regex("""\d+""")
+        val TAG_FORMAT = Regex("""s-\d+""")
+        val PAGE_ID = Regex("""^/(\d+)-""")
+        val ONCLICK = Regex("""location\.href='([^']+)'""")
+        val UNNAMED = Regex("""[ée]pisode\s+\d+""", RegexOption.IGNORE_CASE)
+        val SERIES_NAME = Regex("""-\s*(série|saison\s+\d+)$""", RegexOption.IGNORE_CASE)
+        val SERIES_SUFFIX = Regex("""\s*-\s*série$""", RegexOption.IGNORE_CASE)
         val NEWS_ID = Regex("""[?&]newsid=(\d+)""")
         val PAGE = Regex("""[?&]cstart=(\d+)""")
         val SPACES = Regex("""\s+""")

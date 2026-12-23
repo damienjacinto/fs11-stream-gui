@@ -6,14 +6,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class SiteTest {
-    private fun embeds(answer: String) = Site("example.org", { url, referer ->
+    private fun embeds(answer: String) = Site("example.org", { url, referer, _ ->
         assertEquals("https://example.org/engine/ajax/film_api.php?id=42", url)
         assertEquals("https://example.org/", referer)
         answer
     }).filmEmbeds("42")
 
     private fun page(html: String, category: Category = Category.FILMS, page: Int = 1, expectedUrl: String? = null) =
-        Site("example.org", { url, _ ->
+        Site("example.org", { url, _, _ ->
             if (expectedUrl != null) assertEquals(expectedUrl, url)
             html
         }).titles(category, page)
@@ -63,6 +63,78 @@ class SiteTest {
     fun `missing players are left out`() {
         assertEquals(emptyMap<Provider, String>(), embeds("""{"players":[]}"""))
         assertEquals(emptyMap<Provider, String>(), embeds("""{"players":{"vidzy":{"default":""},"uqload":[]}}"""))
+    }
+
+    /** A site that gives these answers to these paths. */
+    private fun site(vararg answers: Pair<String, String>) = Site("example.org", { url, _, form ->
+        val request = url.removePrefix("https://example.org/") + form?.let { " $it" }.orEmpty()
+        answers.toMap()[request] ?: throw IOException("Unexpected request: $request")
+    })
+
+    @Test
+    fun `episodes are sorted and only kept if they can be played`() {
+        val answer = """{"vf":{"10":{"vidzy":"https://v/10"},"2":{"premium":"https://p/2","uqload":"https://u/2"},
+            "3":{"voe":"https://o/3"},"x":{"vidzy":"https://v/x"}},"vostfr":[],"vo":{"1":{"vidzy":"https://v/1"}},
+            "info":{"2":{"title":"Épisode 2"},"10":{"title":"L&#039;Épisode 10 "}}}"""
+        assertEquals(
+            mapOf(
+                Version.VF to listOf(
+                    Episode(2, "", mapOf(Provider.UQLOAD to "https://u/2")),
+                    Episode(10, "L'Épisode 10", mapOf(Provider.VIDZY to "https://v/10")),
+                ),
+            ),
+            site("ep-data.php?id=42" to answer).episodes("42"),
+        )
+    }
+
+    @Test
+    fun `seasons are sorted with the current one`() {
+        val current = Title("42", "Show - Saison 2", "https://p/2", true)
+        val film = "engine/ajax/film_api.php?id=42"
+        val others = """[{"id":9,"title":"Show - Hors série","affiche":""},{"id":10,"title":"Show - Saison 10","affiche":"https://p/10"},
+            {"id":1,"title":"Show - Saison 1","affiche":"/1.jpg"},{"id":42,"title":"Again"},{"id":"x","title":"Bad"}]"""
+        val site = site(
+            film to """{"players":[],"meta":{"tagz":"s-7"}}""",
+            "engine/ajax/get_seasons.php?serie_tag=s-7&news_id=42" to others,
+        )
+        assertEquals(
+            listOf(
+                Title("1", "Show - Saison 1", "https://example.org/1.jpg", true),
+                current,
+                Title("10", "Show - Saison 10", "https://p/10", true),
+                Title("9", "Show - Hors série", "https://p/2", true),
+            ),
+            site.seasons(current),
+        )
+        for (meta in listOf("[]", """{"tagz":""}""", """{"tagz":"s-1&x=2"}""")) {
+            assertEquals(listOf(current), site(film to """{"players":[],"meta":$meta}""").seasons(current))
+        }
+    }
+
+    @Test
+    fun `search gives films and each season of series`() {
+        val html = """
+            <div class='search-item search-series' data-seasons='[{&quot;n&quot;:1,&quot;l&quot;:&quot;\/11-show-saison-1.html&quot;,&quot;p&quot;:&quot;https:\/\/p\/1&quot;},{&quot;n&quot;:2,&quot;l&quot;:&quot;\/12-show.html&quot;}]'>
+              <img src='https://p/show'><div class='search-title'>Show - Série</div></div>
+            <div class='search-item' onclick="location.href='/21-film.html'"><img src='https://p/film'><div class='search-title'>L&#039;Film</div></div>
+            <div class='search-item' onclick="location.href='/22-x.html'"><div class='search-title'>Other - Saison 3</div></div>
+            <div class='search-item' onclick="location.href='https://elsewhere/'"><div class='search-title'>Ad</div></div>
+            <div class='search-item search-more'>More</div>"""
+        val request = "engine/ajax/search.php {query=a & b, page=2}"
+        assertEquals(
+            TitlePage(
+                listOf(
+                    Title("11", "Show - Saison 1", "https://p/1", true),
+                    Title("12", "Show - Saison 2", "https://p/show", true),
+                    Title("21", "L'Film", "https://p/film", false),
+                    Title("22", "Other - Saison 3", null, true),
+                ),
+                hasMore = true,
+            ),
+            site(request to html).search("a & b", 2),
+        )
+        val nothing = "<div class='search-item'>Aucun résultat</div>"
+        assertEquals(TitlePage(emptyList(), false), site(request to nothing).search("a & b", 2))
     }
 
     @Test

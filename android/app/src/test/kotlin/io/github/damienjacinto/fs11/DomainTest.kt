@@ -24,7 +24,7 @@ class DomainTest {
     @Test
     fun `the announced domain is the main link`() {
         val page = """<a href="https://old.site">Old</a><a href="https://fs12.site" class="x" id="mainUrl">fs12.site</a>"""
-        assertEquals("fs12.site", fetchDomain { _, _ -> page })
-        assertThrows(IOException::class.java) { fetchDomain { _, _ -> "<html></html>" } }
+        assertEquals("fs12.site", fetchDomain { _, _, _ -> page })
+        assertThrows(IOException::class.java) { fetchDomain { _, _, _ -> "<html></html>" } }
     }
 }

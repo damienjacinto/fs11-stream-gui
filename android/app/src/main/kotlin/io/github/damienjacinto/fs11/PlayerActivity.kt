@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Plays one film: see [intent]. */
+/** Plays one film or episode: see [intent]. */
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
     private val scope = MainScope()
@@ -37,7 +37,9 @@ class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private var loading: Job? = null
     private var startTimer: Job? = null
-    private lateinit var filmId: String
+    private lateinit var id: String
+    private var version: Version? = null // for an episode
+    private var episode = 0
     private var position = C.TIME_UNSET // where to start or resume
     private var playWhenReady = true
 
@@ -49,7 +51,9 @@ class PlayerActivity : Activity() {
         setContentView(R.layout.player)
         playerView = findViewById(R.id.player)
         messageView = findViewById(R.id.message)
-        filmId = requireNotNull(intent.getStringExtra(EXTRA_ID))
+        id = requireNotNull(intent.getStringExtra(EXTRA_ID))
+        version = intent.getStringExtra(EXTRA_VERSION)?.let(Version::valueOf)
+        episode = intent.getIntExtra(EXTRA_EPISODE, 0)
         position = savedInstanceState?.getLong(STATE_POSITION, C.TIME_UNSET) ?: C.TIME_UNSET
     }
 
@@ -79,17 +83,24 @@ class PlayerActivity : Activity() {
         loading = scope.launch {
             val site = currentSite.get()
             val embeds = try {
-                withContext(Dispatchers.IO) { site.filmEmbeds(filmId) }
+                withContext(Dispatchers.IO) { embeds(site) }
             } catch (e: IOException) {
-                Log.e(TAG, "Film $filmId: no answer from the site", e)
+                Log.e(TAG, "${describe()}: no answer from the site", e)
                 showMessage(getString(R.string.site_error))
                 return@launch
             }
-            Log.i(TAG, "Film $filmId: ${embeds.keys}")
+            Log.i(TAG, "${describe()}: ${embeds.keys}")
             sources = embeds.toList()
             playFirstSource(site)
         }
     }
+
+    private fun embeds(site: Site): Map<Provider, String> {
+        val version = version ?: return site.filmEmbeds(id)
+        return site.episodes(id)[version]?.find { it.number == episode }?.embeds.orEmpty()
+    }
+
+    private fun describe() = if (version == null) "Film $id" else "Series $id $version episode $episode"
 
     /** Play the first of [sources] that gives a playlist. */
     private suspend fun playFirstSource(site: Site) {
@@ -147,12 +158,11 @@ class PlayerActivity : Activity() {
         player.playWhenReady = playWhenReady
         player.prepare()
         // A server can also keep the player waiting without any error
-        if (sources.size > 1) {
-            startTimer = scope.launch {
-                delay(START_TIMEOUT)
-                Log.w(TAG, "${sources.first().first}: no image after ${START_TIMEOUT / 1000} s")
-                tryNextSource()
-            }
+        startTimer = scope.launch {
+            val timeout = if (sources.size > 1) START_TIMEOUT else LAST_START_TIMEOUT
+            delay(timeout)
+            Log.w(TAG, "${sources.first().first}: no image after ${timeout / 1000} s")
+            tryNextSource()
         }
     }
 
@@ -178,15 +188,23 @@ class PlayerActivity : Activity() {
 
     private fun showMessage(text: String) {
         messageView.text = text
+        playerView.useController = text.isEmpty() // the controls would cover it
     }
 
     companion object {
         private const val EXTRA_ID = "id"
+        private const val EXTRA_VERSION = "version"
+        private const val EXTRA_EPISODE = "episode"
         private const val STATE_POSITION = "position"
         private const val START_TIMEOUT = 15_000L // ms
+        private const val LAST_START_TIMEOUT = 30_000L // nothing else to try, so wait longer
 
         /** To play the film with this number on the site. */
         fun intent(context: Context, filmId: String): Intent =
             Intent(context, PlayerActivity::class.java).putExtra(EXTRA_ID, filmId)
+
+        /** To play an episode of the season with this number on the site. */
+        fun intent(context: Context, seasonId: String, version: Version, episode: Int): Intent =
+            intent(context, seasonId).putExtra(EXTRA_VERSION, version.name).putExtra(EXTRA_EPISODE, episode)
     }
 }

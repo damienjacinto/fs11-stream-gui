@@ -9,7 +9,13 @@
     <string name="list_error">La liste n\'a pas pu être chargée.</string>
     <string name="no_titles">Aucun titre trouvé. Le site a peut-être changé.</string>
     <string name="try_again">Réessayer</string>
-    <string name="series_later">Les épisodes ne sont pas encore disponibles dans cette version.</string>
+    <string name="search">Recherche</string>
+    <string name="search_hint">Rechercher un film ou une série…</string>
+    <string name="no_results">Aucun résultat.</string>
+    <string name="episode">Épisode %1$d</string>
+    <string name="loading_episodes">Chargement des épisodes…</string>
+    <string name="episodes_error">Impossible de charger les épisodes.</string>
+    <string name="no_episodes">Aucun épisode disponible pour le moment.</string>
     <string name="loading">Chargement de la vidéo…</string>
     <string name="trying_player">%1$s n\'a pas fonctionné. Essai avec %2$s…</string>
     <string name="no_video">Cette vidéo ne peut pas être lue pour le moment.</string>
