@@ -9,8 +9,13 @@
  *   - Windows: dist/FS11StreamGUI-win64.exe         (renamed nwjs binary)
  *   - Linux:   dist/FS11StreamGUI-linux-x64         (renamed nwjs binary)
  *
- * The app source (gui/ + plugins/) is packaged as app.nw inside the
- * NW.js runtime, and the executable is renamed per platform.
+ * The app source (gui/ + plugins/) goes in an app.nw folder inside the NW.js
+ * runtime (package.nw on Windows/Linux). It is not zipped: NW.js would unpack
+ * it to the system's temporary folder at each start.
+ *
+ * The app keeps its files in fs11-data, next to the executable or .app. NW.js
+ * finds it from the folder it starts in, so on macOS and Linux the executable
+ * is a small script that starts NW.js from there.
  *
  * Usage:
  *   node scripts/build.js            # build for the current platform
@@ -110,6 +115,21 @@ function stageApp(nwRuntimeDir) {
   return { staging, appDir };
 }
 
+// Write a script that starts the NW.js binary `nwName` next to it, from the
+// folder `appFolder` (relative to the script), or the one the app asks for when
+// it restarts itself.
+function writeLauncher(file, nwName, appFolder) {
+  fs.writeFileSync(file, `#!/bin/sh
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+cd "\${FS11_START_IN:-$here/${appFolder}}" || exit 1
+if [ -w . ]; then
+  export BREAKPAD_DUMP_LOCATION="$PWD/fs11-data/crash"
+fi
+exec "$here/${nwName}" "$@"
+`);
+  fs.chmodSync(file, 0o755);
+}
+
 function copyRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
@@ -123,18 +143,23 @@ function copyRecursive(src, dest) {
   }
 }
 
-function zipDir(dir, outFile) {
+//
+// `root` is an optional folder name to put everything in.
+function zipDir(dir, outFile, root = "") {
   // Pure-Node zip implementation (no external `zip` binary needed).
   // Works identically on macOS, Windows, and Linux.
   const zlib = require("zlib");
   const entries = [];
-  collectEntries(dir, "", entries);
+  if (root) {
+    entries.push({ relPath: root, absPath: dir, isDir: true, isSymlink: false, mode: fs.lstatSync(dir).mode });
+  }
+  collectEntries(dir, root, entries);
 
   const chunks = [];
   const centralDir = [];
   let offset = 0;
 
-  for (const { relPath, absPath, isDir, isSymlink } of entries) {
+  for (const { relPath, absPath, isDir, isSymlink, mode } of entries) {
     // ZIP spec: directory entries MUST have a trailing "/" in their name,
     // otherwise extractors (like NW.js's) treat them as files and fail.
     const entryName = isDir ? `${relPath}/` : relPath;
@@ -180,7 +205,7 @@ function zipDir(dir, outFile) {
     // Central directory entry
     const cdHeader = Buffer.alloc(46);
     cdHeader.writeUInt32LE(0x02014b50, 0); // central dir header signature
-    cdHeader.writeUInt16LE(20, 4); // version made by
+    cdHeader.writeUInt16LE((3 << 8) | 20, 4); // made on Unix (3), so that the file modes are used
     cdHeader.writeUInt16LE(20, 6); // version needed
     cdHeader.writeUInt16LE(0, 8); // flags
     cdHeader.writeUInt16LE(isDir || isSymlink ? 0 : 8, 10); // compression
@@ -194,7 +219,9 @@ function zipDir(dir, outFile) {
     cdHeader.writeUInt16LE(0, 32); // comment length
     cdHeader.writeUInt16LE(0, 34); // disk number start
     cdHeader.writeUInt16LE(0, 36); // internal attrs
-    cdHeader.writeUInt32LE(isDir ? 0x10 : isSymlink ? 0xa1 : 0, 38); // external attrs
+    // External attrs: Unix mode (file type, permissions), then the DOS folder
+    // flag. Without the mode, executables and symlinks do not work once unzipped.
+    cdHeader.writeUInt32LE(((mode << 16) | (isDir ? 0x10 : 0)) >>> 0, 38);
     cdHeader.writeUInt32LE(offset, 42); // relative offset of local header
 
     centralDir.push(cdHeader, nameBuf);
@@ -225,7 +252,7 @@ function collectEntries(dir, prefix, out) {
     const st = fs.lstatSync(absPath);
     const isDir = st.isDirectory();
     const isSymlink = st.isSymbolicLink();
-    out.push({ relPath, absPath, isDir, isSymlink });
+    out.push({ relPath, absPath, isDir, isSymlink, mode: st.mode });
     if (isDir) {
       collectEntries(absPath, relPath, out);
     }
@@ -273,28 +300,31 @@ function buildMacOS(nwRuntime, appDir, staging) {
   const outApp = path.join(DIST, "FS11StreamGUI-macOS.app");
   fs.rmSync(outApp, { recursive: true, force: true });
 
-  // Copy the .app bundle and rename the executable
+  // Copy the .app bundle and add our launcher
   execSync(`cp -R "${nwApp}" "${outApp}"`, { stdio: "inherit" });
 
   const exeDir = path.join(outApp, "Contents", "MacOS");
-  const oldExe = path.join(exeDir, "nwjs");
-  const newExe = path.join(exeDir, "FS11StreamGUI");
-  if (fs.existsSync(oldExe)) {
-    fs.renameSync(oldExe, newExe);
-  }
-  fs.chmodSync(newExe, 0o755);
+  writeLauncher(path.join(exeDir, "FS11StreamGUI"), "nwjs", "../../..");
 
-  // Package app.nw into Resources
-  const appNw = path.join(outApp, "Contents", "Resources", "app.nw");
-  zipDir(appDir, appNw);
+  // Put the app into Resources
+  copyRecursive(appDir, path.join(outApp, "Contents", "Resources", "app.nw"));
 
   // Update Info.plist with our name/version
-  updatePlist(outApp);
+  updatePlist(outApp, nwRuntime.includes("arm64") ? "arm64" : "x86_64");
+
+  // Neither the bundle nor the NW.js framework in it has a valid signature any
+  // more. Downloaded, it would be reported as damaged, and macOS would end
+  // the videos (streamlink) when the app is closed.
+  if (process.platform === "darwin") {
+    execSync(`codesign --force --deep --sign - "${outApp}"`, { stdio: "inherit" });
+  } else {
+    console.warn("  ! Not signed (needs macOS): videos will stop when the app is closed");
+  }
 
   console.log(`✓ Built macOS app: ${outApp}`);
 }
 
-function updatePlist(appPath) {
+function updatePlist(appPath, arch) {
   const plistPath = path.join(appPath, "Contents", "Info.plist");
   if (!fs.existsSync(plistPath)) return;
   let plist = fs.readFileSync(plistPath, "utf8");
@@ -303,7 +333,9 @@ function updatePlist(appPath) {
   plist = plist.replace(/<key>CFBundleDisplayName<\/key>\s*<string>[^<]*<\/string>/,
     `<key>CFBundleDisplayName</key>\n    <string>FS11 Stream GUI</string>`);
   plist = plist.replace(/<key>CFBundleExecutable<\/key>\s*<string>[^<]*<\/string>/,
-    `<key>CFBundleExecutable</key>\n    <string>FS11StreamGUI</string>`);
+    `<key>CFBundleExecutable</key>\n    <string>FS11StreamGUI</string>\n    ` +
+    // The executable is a script: say which processor the app is for
+    `<key>LSArchitecturePriority</key>\n    <array><string>${arch}</string></array>`);
   plist = plist.replace(/<key>CFBundleShortVersionString<\/key>\s*<string>[^<]*<\/string>/,
     `<key>CFBundleShortVersionString</key>\n    <string>${VERSION}</string>`);
   plist = plist.replace(/<key>CFBundleVersion<\/key>\s*<string>[^<]*<\/string>/,
@@ -330,10 +362,10 @@ function buildWin(nwRuntime, appDir, staging) {
   const renamedExe = path.join(winDir, "FS11StreamGUI.exe");
   fs.renameSync(path.join(winDir, "nw.exe"), renamedExe);
 
-  // Package the app as package.nw next to the exe.
+  // Put the app in package.nw next to the exe.
   // NOTE: on Windows/Linux NW.js looks for "package.nw" (NOT "app.nw",
   // which is only used inside the macOS .app bundle).
-  zipDir(appDir, path.join(winDir, "package.nw"));
+  copyRecursive(appDir, path.join(winDir, "package.nw"));
 
   console.log(`✓ Built Windows runtime: ${winDir}`);
   console.log(`  (distribute the whole ${path.basename(winDir)} folder)`);
@@ -354,15 +386,13 @@ function buildLinux(nwRuntime, appDir, staging) {
   fs.rmSync(linuxDir, { recursive: true, force: true });
   copyRecursive(nwRuntime, linuxDir);
 
-  // Rename nw -> FS11StreamGUI
-  const renamedExe = path.join(linuxDir, "FS11StreamGUI");
-  fs.renameSync(path.join(linuxDir, "nw"), renamedExe);
-  fs.chmodSync(renamedExe, 0o755);
+  fs.chmodSync(path.join(linuxDir, "nw"), 0o755);
+  writeLauncher(path.join(linuxDir, "FS11StreamGUI"), "nw", ".");
 
-  // Package the app as package.nw next to the executable.
+  // Put the app in package.nw next to the executable.
   // NOTE: on Windows/Linux NW.js looks for "package.nw" (NOT "app.nw",
   // which is only used inside the macOS .app bundle).
-  zipDir(appDir, path.join(linuxDir, "package.nw"));
+  copyRecursive(appDir, path.join(linuxDir, "package.nw"));
 
   console.log(`✓ Built Linux runtime: ${linuxDir}`);
   console.log(`  (distribute the whole ${path.basename(linuxDir)} folder)`);
@@ -381,8 +411,7 @@ function packageTarget(target) {
       throw new Error(`macOS app bundle not found at ${appBundle}`);
     }
     const out = path.join(DIST, "FS11StreamGUI-macOS.zip");
-    // Zip the .app directory contents (so the archive root contains the .app)
-    zipDir(appBundle, out);
+    zipDir(appBundle, out, path.basename(appBundle));
     console.log(`✓ Packaged macOS: ${out}`);
   } else if (target === "win") {
     // Zip the whole Windows runtime folder (exe + all DLLs + app.nw)
