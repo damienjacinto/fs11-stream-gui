@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="films">Films</string>
+    <string name="series">Séries</string>
+    <string name="top_series">Top Séries</string>
+    <string name="season">Saison %1$s</string>
+    <string name="untitled">Sans titre</string>
+    <string name="loading_list">Chargement…</string>
+    <string name="list_error">La liste n\'a pas pu être chargée.</string>
+    <string name="no_titles">Aucun titre trouvé. Le site a peut-être changé.</string>
+    <string name="try_again">Réessayer</string>
+    <string name="series_later">Les épisodes ne sont pas encore disponibles dans cette version.</string>
     <string name="loading">Chargement de la vidéo…</string>
     <string name="trying_player">%1$s n\'a pas fonctionné. Essai avec %2$s…</string>
     <string name="no_video">Cette vidéo ne peut pas être lue pour le moment.</string>

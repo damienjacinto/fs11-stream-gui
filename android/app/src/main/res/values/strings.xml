@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">FS11 Stream</string>
+    <string name="films">Films</string>
+    <string name="series">Series</string>
+    <string name="top_series">Top Series</string>
+    <string name="season">Season %1$s</string>
+    <string name="untitled">Untitled</string>
+    <string name="loading_list">Loading…</string>
+    <string name="list_error">The list could not be loaded.</string>
+    <string name="no_titles">Nothing found. The site may have changed.</string>
+    <string name="try_again">Try again</string>
+    <string name="series_later">Episodes are not available in this version yet.</string>
     <string name="loading">Loading the video…</string>
     <string name="trying_player">%1$s did not work. Trying %2$s…</string>
     <string name="no_video">This video cannot be played at the moment.</string>

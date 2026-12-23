@@ -1,6 +1,7 @@
 package io.github.damienjacinto.fs11
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -22,23 +23,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Plays one film. It is started with the film's number in [EXTRA_ID]; until the
- * app has lists to choose from, it plays [DEMO_FILM] otherwise.
- */
+/** Plays one film: see [intent]. */
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
     private val scope = MainScope()
-    private val site = Site("fs11.site", WebHttp)
     private lateinit var playerView: PlayerView
     private lateinit var messageView: TextView
 
     private var player: ExoPlayer? = null
     private var loading: Job? = null
-    private var filmId = DEMO_FILM
+    private var startTimer: Job? = null
+    private lateinit var filmId: String
     private var position = C.TIME_UNSET // where to start or resume
     private var playWhenReady = true
 
@@ -50,35 +49,17 @@ class PlayerActivity : Activity() {
         setContentView(R.layout.player)
         playerView = findViewById(R.id.player)
         messageView = findViewById(R.id.message)
-        filmId = readId(intent)
+        filmId = requireNotNull(intent.getStringExtra(EXTRA_ID))
         position = savedInstanceState?.getLong(STATE_POSITION, C.TIME_UNSET) ?: C.TIME_UNSET
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        val id = readId(intent)
-        // Opening the app again from the home screen is not a new choice
-        if (!intent.hasExtra(EXTRA_ID) || id == filmId) return
-        setIntent(intent)
-        stop()
-        filmId = id
-        position = C.TIME_UNSET
-        playWhenReady = true
-        // onStart follows if the app was in the background
-        if (started) load()
-    }
-
-    private var started = false
-
     override fun onStart() {
         super.onStart()
-        started = true
         load()
     }
 
     override fun onStop() {
         super.onStop()
-        started = false
         stop()
     }
 
@@ -92,13 +73,11 @@ class PlayerActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun readId(intent: Intent): String =
-        intent.getStringExtra(EXTRA_ID)?.takeIf { id -> id.isNotEmpty() && id.all { it in '0'..'9' } } ?: DEMO_FILM
-
     private fun load() {
         loading?.cancel()
         showMessage(getString(R.string.loading))
         loading = scope.launch {
+            val site = currentSite.get()
             val embeds = try {
                 withContext(Dispatchers.IO) { site.filmEmbeds(filmId) }
             } catch (e: IOException) {
@@ -108,12 +87,12 @@ class PlayerActivity : Activity() {
             }
             Log.i(TAG, "Film $filmId: ${embeds.keys}")
             sources = embeds.toList()
-            playFirstSource()
+            playFirstSource(site)
         }
     }
 
     /** Play the first of [sources] that gives a playlist. */
-    private suspend fun playFirstSource() {
+    private suspend fun playFirstSource(site: Site) {
         while (sources.isNotEmpty()) {
             val (provider, embed) = sources.first()
             val stream = try {
@@ -155,24 +134,38 @@ class PlayerActivity : Activity() {
             override fun onRenderedFirstFrame() {
                 val size = player.videoSize
                 Log.i(TAG, "First image: ${size.width}x${size.height} at ${player.currentPosition / 1000} s")
+                startTimer?.cancel()
                 showMessage("")
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 Log.e(TAG, "${sources.first().first}: ${error.errorCodeName}", error)
-                stop() // keeps the position for the next player
-                dropFirstSource()
-                loading = scope.launch { playFirstSource() }
+                tryNextSource()
             }
         })
         player.setMediaSource(media, position)
         player.playWhenReady = playWhenReady
         player.prepare()
+        // A server can also keep the player waiting without any error
+        if (sources.size > 1) {
+            startTimer = scope.launch {
+                delay(START_TIMEOUT)
+                Log.w(TAG, "${sources.first().first}: no image after ${START_TIMEOUT / 1000} s")
+                tryNextSource()
+            }
+        }
+    }
+
+    private fun tryNextSource() {
+        stop() // keeps the position for the next player
+        dropFirstSource()
+        loading = scope.launch { playFirstSource(currentSite.get()) }
     }
 
     /** Stop loading or playing, and remember where the film was. */
     private fun stop() {
         loading?.cancel()
+        startTimer?.cancel()
         player?.let {
             position = it.currentPosition
             playWhenReady = it.playWhenReady
@@ -188,9 +181,12 @@ class PlayerActivity : Activity() {
     }
 
     companion object {
-        private const val TAG = "FS11"
         private const val EXTRA_ID = "id"
         private const val STATE_POSITION = "position"
-        private const val DEMO_FILM = "15141140"
+        private const val START_TIMEOUT = 15_000L // ms
+
+        /** To play the film with this number on the site. */
+        fun intent(context: Context, filmId: String): Intent =
+            Intent(context, PlayerActivity::class.java).putExtra(EXTRA_ID, filmId)
     }
 }
