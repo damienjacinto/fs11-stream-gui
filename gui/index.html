@@ -334,7 +334,7 @@
   <script src="messages.js"></script>
   <script>
     "use strict";
-    const { spawn } = require("child_process");
+    const { execFile, spawn } = require("child_process");
     const https = require("https");
     const os = require("os");
     const path = require("path");
@@ -1453,6 +1453,20 @@
 
     // --- Settings ----------------------------------------------------------
     // Shown in the picker's overlay, which handles closing and navigation.
+    // Written by scripts/build.js. When run from the source, it is the last tag,
+    // with +dev if the source has changed since.
+    function appVersion() {
+      const { version } = nw.App.manifest;
+      if (version) return Promise.resolve(version);
+      return new Promise((resolve) => {
+        const args = ["describe", "--tags", "--match", "v*", "--dirty"];
+        execFile("git", args, { cwd: APP.folder, windowsHide: true }, (err, stdout) => {
+          const m = err ? null : /^v(\d+\.\d+\.\d+)(.*)$/.exec(stdout.trim());
+          resolve(m ? m[1] + (m[2] ? "+dev" : "") : "dev");
+        });
+      });
+    }
+
     function openSettings() {
       closePicker();
       const load = pickerLoad;
@@ -1462,6 +1476,7 @@
         <form class="panel">
           <div class="top">
             <h2 data-i18n="settings"></h2>
+            <div class="note" id="version"></div>
             <button type="button" class="nav-btn" data-action="close" data-i18n="close"></button>
           </div>
           <div class="tabs" role="tablist">
@@ -1521,6 +1536,8 @@
         </form>`;
       translate(pickerEl);
       const form = pickerEl.querySelector("form");
+      const versionEl = form.querySelector("#version");
+      appVersion().then((version) => { versionEl.textContent = t("version", { version }); });
       const input = form.querySelector("#domain-input");
       const note = form.querySelector("#domain-note");
       const showNote = (msg = "", isError = false) => {

@@ -12,6 +12,7 @@ const MESSAGES = {
     tvMode: "TV mode",
     tvModeKeys: "F11 or Alt+Enter",
     settings: "Settings",
+    version: "Version {version}",
     // Lists
     sortBy: "Sort by",
     newest: "Newest",
@@ -161,6 +162,7 @@ const MESSAGES = {
     tvMode: "Mode TV",
     tvModeKeys: "F11 ou Alt+Entrée",
     settings: "Paramètres",
+    version: "Version {version}",
     sortBy: "Trier par",
     newest: "Nouveautés",
     topRated: "Mieux notés",

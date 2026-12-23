@@ -1,6 +1,5 @@
 {
   "name": "fs11-stream-gui",
-  "version": "0.2.0",
   "description": "GUI for browsing fs11.site and watching streams in VLC via Streamlink",
   "main": "index.html",
   "chromium-args": "--user-data-dir=fs11-data/profile --disable-component-update",
