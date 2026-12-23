@@ -79,6 +79,26 @@
       display: flex;
       flex-direction: column;
     }
+    .card { position: relative; }
+    .card .star {
+      position: absolute;
+      top: 0.375rem;
+      right: 0.375rem;
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: 50%;
+      background: rgba(10, 10, 25, 0.75);
+      color: #fff;
+      font-size: 1.25rem;
+      line-height: 2.25rem;
+      text-align: center;
+      opacity: 0;
+    }
+    .card .star::before { content: "☆"; }
+    .card.favorite .star::before { content: "★"; }
+    .card.favorite .star { color: #ffd43b; }
+    .card.favorite .star, .card:hover .star, .card:focus-visible .star { opacity: 1; }
+    .card .star:hover { background: #0f3460; }
     .card:hover {
       transform: translateY(-3px);
       box-shadow: 0 0.375rem 1rem rgba(233, 69, 96, 0.3);
@@ -191,6 +211,8 @@
     #picker .tab > * { flex-shrink: 0; }
     #picker .actions.save { margin-top: auto; justify-content: flex-end; } /* bottom right */
     #picker .tab[hidden] { display: none; }
+    #picker .favorites { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; }
+    #picker .favorites .text { flex: 1; font-size: 0.875rem; }
     #picker .list { display: flex; flex-direction: column; gap: 0.5rem; }
     #picker .player { display: flex; align-items: center; gap: 0.5rem; }
     #picker .player .name { flex: 1; font-size: 0.9375rem; }
@@ -257,6 +279,7 @@
     <button class="nav-btn cat-btn active" data-cat="top-film" data-i18n="films">Films</button>
     <button class="nav-btn cat-btn" data-cat="sries-du-moment" data-i18n="series">Series</button>
     <button class="nav-btn cat-btn" data-cat="top-serie" data-i18n="topSeries">Top Series</button>
+    <button class="nav-btn cat-btn" data-cat="favorites" data-i18n="favorites">Favorites</button>
     <input id="search-box" type="text" data-i18n-placeholder="searchPlaceholder">
     <button id="tv-btn" class="nav-btn" aria-pressed="false" data-i18n="tvMode" data-i18n-title="tvModeKeys">TV mode</button>
     <button id="settings-btn" class="nav-btn" data-i18n="settings">Settings</button>
@@ -586,6 +609,77 @@
       return players.filter((player) => player.enabled).map((player) => player.id);
     }
 
+    // --- Favorites ---------------------------------------------------------
+    // Cards kept in the settings, the latest one first. Each season of a series
+    // is a card of its own, as in the site's lists.
+    let favorites = readFavorites(settings.favorites);
+    let showingFavorites = false; // whether they are the list on screen
+
+    function readFavorites(saved) {
+      const cards = [];
+      for (const card of Array.isArray(saved) ? saved : []) {
+        const id = String((card && card.id) || "");
+        if (!/^\d+$/.test(id) || cards.some((other) => other.id === id)) continue;
+        cards.push({
+          id,
+          title: String(card.title || ""),
+          poster: /^https:\/\//.test(card.poster) ? card.poster : "",
+          series: card.series === true,
+        });
+      }
+      return cards;
+    }
+
+    function isFavorite(card) {
+      return favorites.some(({ id }) => id === card.id);
+    }
+
+    function toggleFavorite(card) {
+      const add = !isFavorite(card);
+      favorites = favorites.filter(({ id }) => id !== card.id);
+      if (add) favorites.unshift({ id: card.id, title: card.title, poster: card.poster || "", series: Boolean(card.series) });
+      log("INFO", `Favorite ${add ? "added" : "removed"}: ${card.id}`);
+      setStatus(t(add ? "favoriteAdded" : "favoriteRemoved", { title: displayTitle(card.title) }), "success");
+      saveSetting("favorites", favorites); // after it, to leave its error on screen
+      if (showingFavorites) {
+        renderFavorites();
+      } else {
+        const el = gridEl.querySelector(`.card[data-id="${card.id}"]`);
+        if (el) markFavorite(el, add);
+      }
+    }
+
+    function resetFavorites() {
+      log("INFO", `Favorites reset: ${favorites.length} removed`);
+      favorites = [];
+      setStatus(t("favoritesReset"), "success");
+      saveSetting("favorites", favorites);
+      if (showingFavorites) renderFavorites();
+      else for (const el of gridEl.querySelectorAll(".card.favorite")) markFavorite(el, false);
+    }
+
+    function markFavorite(el, on) {
+      el.classList.toggle("favorite", on);
+      const star = el.querySelector(".star");
+      star.dataset.i18nTitle = on ? "removeFavorite" : "addFavorite";
+      star.title = t(star.dataset.i18nTitle);
+    }
+
+    // Show the favorites in the grid, keeping the scroll position and the focus
+    function renderFavorites() {
+      const top = gridEl.scrollTop;
+      const index = [...gridEl.children].indexOf(document.activeElement);
+      gridEl.innerHTML = "";
+      if (favorites.length) {
+        appendCards(favorites);
+      } else {
+        gridEl.innerHTML = '<div class="loading" data-i18n="noFavorites"></div>';
+        translate(gridEl);
+      }
+      gridEl.scrollTop = top;
+      if (index >= 0) focusEl(gridEl.querySelectorAll(".card")[Math.min(index, favorites.length - 1)]) || focusHeader();
+    }
+
     // Path of the first page of each category
     const CATEGORIES = {
       "top-film": "/index.php?do=cat&category=top-film",
@@ -789,6 +883,7 @@
       for (const card of cards) {
         const el = document.createElement("button");
         el.className = "card";
+        el.dataset.id = card.id;
         // Scraped values are untrusted and this page has Node access, so build
         // the card with DOM APIs instead of innerHTML.
         const img = document.createElement("img");
@@ -806,8 +901,18 @@
         const info = document.createElement("div");
         info.className = "info";
         info.append(title, meta);
-        el.append(img, info);
-        el.addEventListener("click", () => (card.series ? openPicker(card) : launchStream(card)));
+        // Not a button, as it is inside one. Keyboards and remotes have
+        // toggleFavorite in the keydown handler.
+        const star = document.createElement("span");
+        star.className = "star";
+        el.append(img, info, star);
+        markFavorite(el, isFavorite(card));
+        el.addEventListener("click", (e) => {
+          if (e.target === star) toggleFavorite(card);
+          else if (card.series) openPicker(card);
+          else launchStream(card);
+        });
+        el.addEventListener("favorite", () => toggleFavorite(card));
         gridEl.appendChild(el);
       }
     }
@@ -902,9 +1007,16 @@
       const load = ++currentLoad;
       list = null;
       closePicker();
+      log("INFO", `loadCategory(${cat})`);
+      showingFavorites = cat === "favorites";
+      if (showingFavorites) {
+        gridEl.scrollTop = 0;
+        renderFavorites();
+        setStatus(t("favoritesCount", { count: favorites.length }), "success");
+        return;
+      }
       showLoading();
       setStatus(t("loadingCategory"));
-      log("INFO", `loadCategory(${cat})`);
       try {
         await domainReady;
         if (load !== currentLoad) return;
@@ -957,7 +1069,8 @@
       pickerEl.hidden = true;
       pickerEl.textContent = "";
       gridEl.inert = false;
-      if (hadFocus) focusEl(pickerOpener);
+      // The opener is gone if it was removed from the favorites
+      if (hadFocus) focusEl(pickerOpener) || focusGrid() || focusHeader();
       pickerOpener = null;
     }
 
@@ -994,6 +1107,7 @@
         seasons.push({
           id: String(id),
           title: decodeEntities(String(title || "")),
+          poster: card.poster, // not given for the other seasons
           series: true,
         });
       }
@@ -1022,7 +1136,16 @@
       const top = make("div", "top");
       const close = make("button", "nav-btn", t("close"));
       close.addEventListener("click", closePicker);
-      top.append(make("h2", "", displayTitle(card.title)), close);
+      const favorite = make("button", "nav-btn");
+      const showFavorite = () => {
+        favorite.textContent = t(isFavorite(card) ? "removeFavorite" : "addFavorite");
+      };
+      showFavorite();
+      favorite.addEventListener("click", () => {
+        toggleFavorite(card);
+        showFavorite();
+      });
+      top.append(make("h2", "", displayTitle(card.title)), favorite, close);
       const body = make("div", "loading", t("loadingEpisodes"));
       panel.append(top, body);
       pickerEl.appendChild(panel);
@@ -1144,6 +1267,12 @@
               <button type="button" class="nav-btn" data-action="browse" data-i18n="browse"></button>
               <button type="button" class="nav-btn" data-action="show" data-i18n="openFolder"></button>
             </div>
+            <div class="favorites">
+              <span class="text" role="status"></span>
+              <button type="button" class="nav-btn" data-action="reset-favorites" data-i18n="resetFavorites"></button>
+              <button type="button" class="nav-btn" data-action="keep-favorites" data-i18n="cancel"></button>
+              <button type="button" class="nav-btn active" data-action="delete-favorites" data-i18n="deleteFavorites"></button>
+            </div>
             <div class="actions save">
               <button type="submit" class="nav-btn active" data-i18n="save"></button>
             </div>
@@ -1186,6 +1315,23 @@
       const showDataFolder = () => showFolderNote(dataProblem ? t(...dataProblem) : "", Boolean(dataProblem));
       showDataFolder();
 
+      // Resetting the favorites asks for confirmation in the same row
+      const favoritesEl = form.querySelector(".favorites");
+      let confirming = false;
+      const showFavorites = (confirm = confirming) => {
+        const count = favorites.length;
+        confirming = confirm && count > 0;
+        favoritesEl.querySelector(".text").textContent = t(
+          confirming ? "resetFavoritesConfirm" : "favoritesCount", { count },
+        );
+        const button = (action) => favoritesEl.querySelector(`[data-action="${action}"]`);
+        button("reset-favorites").hidden = confirming || !count;
+        button("keep-favorites").hidden = !confirming;
+        button("delete-favorites").hidden = !confirming;
+        return button;
+      };
+      showFavorites();
+
       const languagesEl = form.querySelector("#languages");
       for (const code of Object.keys(MESSAGES)) {
         const button = document.createElement("button");
@@ -1200,6 +1346,7 @@
           for (const other of languagesEl.children) other.classList.toggle("active", other === button);
           showNote();
           showDataFolder();
+          showFavorites();
         });
         languagesEl.appendChild(button);
       }
@@ -1313,6 +1460,13 @@
         else if (action === "close") closePicker();
         else if (action === "reset") setOverride(null);
         else if (action === "refresh") refresh();
+        else if (action === "reset-favorites") focusEl(showFavorites(true)("keep-favorites"));
+        else if (action === "keep-favorites") focusEl(showFavorites(false)("reset-favorites"));
+        else if (action === "delete-favorites") {
+          resetFavorites();
+          showFavorites(false);
+          focusEl(form.querySelector('[type="submit"]')); // the reset button is gone
+        }
         else if (action === "browse") browse();
         else if (action === "show") nw.Shell.openItem(DATA_DIR);
       });
@@ -1481,7 +1635,8 @@
     // --- Keyboard / remote navigation --------------------------------------
     // Arrows move the focus, Enter (OK) activates it and Escape or Backspace
     // (Back) goes back. TV remotes send these same keys. F11 and Alt+Enter
-    // switch TV mode; Escape leaves it once the picker is closed.
+    // switch TV mode; Escape leaves it once the picker is closed. On a card, F
+    // or holding Enter (OK) adds it to the favorites or removes it.
     const headerEl = document.querySelector("header");
     const BACK_KEYS = new Set(["Escape", "Backspace", "GoBack", "BrowserBack"]);
     let lastCard = null; // where the grid is re-entered from the header
@@ -1569,6 +1724,35 @@
 
     gridEl.addEventListener("focusin", (e) => { lastCard = e.target; });
 
+    // Enter on a card acts when released, to tell a short press from a long one
+    const LONG_PRESS = 700; // ms
+    let press = null; // { card, timer } while Enter is down
+
+    function endPress() {
+      if (press) clearTimeout(press.timer);
+      press = null;
+    }
+
+    function startPress(card) {
+      endPress();
+      press = {
+        card,
+        timer: setTimeout(() => {
+          press = null;
+          card.dispatchEvent(new Event("favorite"));
+        }, LONG_PRESS),
+      };
+    }
+
+    document.addEventListener("keyup", (e) => {
+      if (e.key !== "Enter" || !press) return;
+      const { card } = press;
+      endPress();
+      card.click();
+    });
+    gridEl.addEventListener("focusout", endPress);
+    window.addEventListener("blur", endPress);
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "F11" || (e.key === "Enter" && e.altKey)) {
         e.preventDefault();
@@ -1588,11 +1772,16 @@
       } else if (e.key === "Enter") {
         if (e.repeat) {
           e.preventDefault(); // holding OK must not start a video twice
+        } else if (e.target.classList.contains("card")) {
+          e.preventDefault();
+          startPress(e.target);
         } else if (e.target === searchBox && searchBox.value.trim().length >= 2) {
           clearTimeout(searchTimer);
           focusResults = true;
           doSearch(searchBox.value.trim());
         }
+      } else if (e.key.toLowerCase() === "f" && e.target.classList.contains("card")) {
+        if (!e.repeat) e.target.dispatchEvent(new Event("favorite"));
       } else if (BACK_KEYS.has(e.key) && !(typing && e.key === "Backspace")) {
         e.preventDefault();
         if (!pickerEl.hidden) closePicker();
@@ -1803,7 +1992,7 @@
       focusResults = false;
       const q = searchBox.value.trim();
       if (q.length < 2) {
-        loadCategory("top-film");
+        loadCategory(document.querySelector(".cat-btn.active").dataset.cat);
         return;
       }
       searchTimer = setTimeout(() => doSearch(q), 500);
@@ -1812,6 +2001,7 @@
     async function doSearch(q) {
       const load = ++currentLoad;
       list = null;
+      showingFavorites = false;
       closePicker();
       showLoading();
       setStatus(t("searching", { query: q }));

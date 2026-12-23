@@ -169,6 +169,9 @@ npx nw gui/
 - **Search**: type to search fs11.site
 - **Click a film** → `streamlink --plugin-dir <plugins> fs11://<domain>/<id> best` → VLC opens
 - **Click a series** → pick a season, a version (VF/VOSTFR) and an episode → VLC opens
+- **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
+  series, each season is a favorite of its own. They are listed under *Favorites*, saved with the
+  settings, and *Settings* can delete them all after a confirmation
 - **Keyboard / remote**: arrows move, Enter (OK) opens, Escape or Backspace goes back
 - **TV mode**: larger text, full screen, and VLC opens full screen (remembered at next start).
   F11 or Alt+Enter switches it on or off, Escape leaves it
