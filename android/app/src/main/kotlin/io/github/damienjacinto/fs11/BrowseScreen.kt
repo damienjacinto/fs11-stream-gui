@@ -66,7 +66,6 @@ private val STAR = Color(0xFFFFD43B)
 private enum class Section(@param:StringRes val label: Int, val category: Category?) {
     FILMS(R.string.films, Category.FILMS),
     SERIES(R.string.series, Category.SERIES),
-    TOP_SERIES(R.string.top_series, Category.TOP_SERIES),
     SEARCH(R.string.search, null),
     FAVORITES(R.string.favorites, null),
     SETTINGS(R.string.settings, null),
@@ -134,17 +133,58 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                         }
                     }
                     Section.FAVORITES -> FavoritesGrid(state, onOpen)
-                    Section.SETTINGS -> SettingsScreen(onSiteChanged = model::reload)
+                    Section.SETTINGS -> SettingsScreen(
+                        onSiteChanged = model::reload,
+                        onDefaultOrder = {
+                            model.sortByDefault(it)
+                            for (section in Section.entries) if (section.category != null) scroll.getValue(section).requestScrollToItem(0)
+                        },
+                    )
                     else -> {
-                        val list = model.list(requireNotNull(section.category))
+                        val category = requireNotNull(section.category)
+                        val list = model.list(category)
+                        SortRow(
+                            model.order(category),
+                            onSelect = {
+                                model.sort(category, it)
+                                state.requestScrollToItem(0)
+                            },
+                        )
                         LaunchedEffect(list) { list.loadMore() }
-                        SiteGrid(list, state, R.string.no_titles, onOpen)
+                        // A new grid for each order, so that none selects a title of another
+                        key(list) { SiteGrid(list, state, R.string.no_titles, onOpen) }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun SortRow(order: Order, onSelect: (Order) -> Unit) {
+    val labels = Order.entries.associateWith { stringResource(it.label) }
+    Row(
+        Modifier.padding(horizontal = EDGE_X, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.sort_by),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Choice(Order.entries, order, label = labels::getValue, onSelect = onSelect)
+    }
+}
+
+@get:StringRes
+internal val Order.label
+    get() = when (this) {
+        Order.NEWEST -> R.string.newest
+        Order.TOP_RATED -> R.string.top_rated
+        Order.MOST_WATCHED -> R.string.most_watched
+        Order.A_TO_Z -> R.string.a_to_z
+    }
 
 @Composable
 private fun FavoritesGrid(state: LazyGridState, onOpen: (Title) -> Unit) {

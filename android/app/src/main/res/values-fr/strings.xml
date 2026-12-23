@@ -2,7 +2,11 @@
 <resources>
     <string name="films">Films</string>
     <string name="series">Séries</string>
-    <string name="top_series">Top Séries</string>
+    <string name="sort_by">Trier par</string>
+    <string name="newest">Nouveautés</string>
+    <string name="top_rated">Mieux notés</string>
+    <string name="most_watched">Plus regardés</string>
+    <string name="a_to_z">A à Z</string>
     <string name="season">Saison %1$s</string>
     <string name="untitled">Sans titre</string>
     <string name="loading_list">Chargement…</string>
@@ -34,6 +38,7 @@
     <string name="off">Désactivé</string>
     <string name="cancel">Annuler</string>
     <string name="language">Langue</string>
+    <string name="default_order">Ordre par défaut</string>
     <string name="first_player">Premier lecteur</string>
     <string name="backup">Secours automatique</string>
     <string name="backup_hint">Essaie l\'autre lecteur quand l\'un ne fonctionne pas.</string>

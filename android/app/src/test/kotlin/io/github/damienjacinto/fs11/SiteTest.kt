@@ -16,7 +16,7 @@ class SiteTest {
         Site("example.org", { url, _, _ ->
             if (expectedUrl != null) assertEquals(expectedUrl, url)
             html
-        }).titles(category, page)
+        }).titles(category, Order.NEWEST, page)
 
     @Test
     fun `titles are read with their posters`() {
@@ -48,8 +48,21 @@ class SiteTest {
 
     @Test
     fun `pages have their own address`() {
-        page("", Category.TOP_SERIES, 1, "https://example.org/index.php?do=cat&category=s-tv")
-        page("", Category.TOP_SERIES, 2, "https://example.org/index.php?cstart=2&do=cat&category=s-tv")
+        page("", Category.SERIES, 1, "https://example.org/index.php?do=cat&category=s-tv")
+        page("", Category.SERIES, 2, "https://example.org/index.php?cstart=2&do=cat&category=s-tv")
+    }
+
+    @Test
+    fun `every page is asked for in the order chosen`() {
+        val forms = mutableListOf<Map<String, String>?>()
+        val site = Site("example.org", { _, _, form -> "".also { forms += form } })
+        site.titles(Category.FILMS, Order.NEWEST, 1)
+        site.titles(Category.FILMS, Order.A_TO_Z, 2)
+        val sort = mapOf(
+            "dlenewssortby" to "title", "dledirection" to "asc",
+            "set_new_sort" to "dle_sort_cat", "set_direction_sort" to "dle_direction_cat",
+        )
+        assertEquals(listOf(null, sort), forms) // newest first is the site's own order
     }
 
     @Test

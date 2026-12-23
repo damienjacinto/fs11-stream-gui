@@ -21,6 +21,10 @@ class Settings(private val saved: SharedPreferences) {
     var language by mutableStateOf(read(LANGUAGE, Language.AUTOMATIC))
         private set
 
+    /** How the lists are sorted until the user chooses otherwise. */
+    var defaultOrder by mutableStateOf(read(DEFAULT_ORDER, Order.NEWEST))
+        private set
+
     /** The player to try first. */
     var firstPlayer by mutableStateOf(read(FIRST_PLAYER, Provider.entries.first()))
         private set
@@ -32,6 +36,11 @@ class Settings(private val saved: SharedPreferences) {
     fun choose(value: Language) {
         language = value
         saved.edit { putString(LANGUAGE, value.name) }
+    }
+
+    fun choose(value: Order) {
+        defaultOrder = value
+        saved.edit { putString(DEFAULT_ORDER, value.name) }
     }
 
     fun choose(value: Provider) {
@@ -51,6 +60,7 @@ class Settings(private val saved: SharedPreferences) {
 
     private companion object {
         const val LANGUAGE = "language"
+        const val DEFAULT_ORDER = "default_order"
         const val FIRST_PLAYER = "first_player"
         const val BACKUP = "backup"
     }

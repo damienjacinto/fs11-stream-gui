@@ -44,11 +44,12 @@ import kotlinx.coroutines.launch
 
 /** What the user can choose; each choice applies at once. */
 @Composable
-fun SettingsScreen(onSiteChanged: () -> Unit) {
+fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
     val settings = LocalContext.current.settings
     val automatic = stringResource(R.string.automatic)
     val on = stringResource(R.string.on)
     val off = stringResource(R.string.off)
+    val orders = Order.entries.associateWith { stringResource(it.label) }
     val backup = remember { FocusRequester() }
     Column(
         Modifier
@@ -59,6 +60,9 @@ fun SettingsScreen(onSiteChanged: () -> Unit) {
     ) {
         Setting(R.string.language) {
             Choice(Language.entries, settings.language, label = { it.label ?: automatic }, onSelect = settings::choose)
+        }
+        Setting(R.string.default_order) {
+            Choice(Order.entries, settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
         }
         Setting(R.string.first_player) {
             Choice(Provider.entries, settings.firstPlayer, label = { it.label }, onSelect = settings::choose)
