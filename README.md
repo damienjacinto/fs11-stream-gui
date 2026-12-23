@@ -197,6 +197,9 @@ npx nw gui/
 Streamlink nor VLC: it finds the video itself and plays it with Media3. For now it has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload if that fails.
 
+In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
+audio and subtitles. An unfinished video resumes where it was left.
+
 Open the `android` folder in Android Studio, or build and install it from there with:
 
 ```bash

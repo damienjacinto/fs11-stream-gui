@@ -18,6 +18,7 @@
     <string name="no_episodes">Aucun épisode disponible pour le moment.</string>
     <string name="loading">Chargement de la vidéo…</string>
     <string name="trying_player">%1$s n\'a pas fonctionné. Essai avec %2$s…</string>
+    <string name="resuming">Reprise à %1$s</string>
     <string name="no_video">Cette vidéo ne peut pas être lue pour le moment.</string>
     <string name="site_error">Le site ne répond pas. Vérifie la connexion internet.</string>
 </resources>

@@ -1,0 +1,53 @@
+package io.github.damienjacinto.fs11
+
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist.Rendition
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylist
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
+import androidx.media3.exoplayer.upstream.ParsingLoadable
+
+/**
+ * Makes the player's menus show the names of the tracks, like "French
+ * (Canadien)". They only do so for tracks without a language: with one, a video
+ * with three kinds of French has "French" three times.
+ */
+@UnstableApi
+class TrackNames : HlsPlaylistParserFactory {
+    private val factory = DefaultHlsPlaylistParserFactory()
+
+    override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
+        val playlist = factory.createPlaylistParser().parse(uri, input)
+        if (playlist is HlsMultivariantPlaylist) withNames(playlist) else playlist
+    }
+
+    override fun createPlaylistParser(main: HlsMultivariantPlaylist, previous: HlsMediaPlaylist?) =
+        factory.createPlaylistParser(main, previous)
+
+    private fun withNames(playlist: HlsMultivariantPlaylist) = with(playlist) {
+        HlsMultivariantPlaylist(
+            baseUri, tags, variants, videos, withNames(audios), withNames(subtitles), closedCaptions,
+            muxedAudioFormat, muxedCaptionFormats, hasIndependentSegments, variableDefinitions,
+            sessionKeyDrmInitData, contentSteeringInfo,
+        )
+    }
+
+    private fun withNames(tracks: List<Rendition>): List<Rendition> =
+        tracks.zip(numberDuplicates(tracks.map { it.name })) { track, name ->
+            if (name.isBlank()) return@zip track
+            // The names by language must go too, or have to include this one
+            val format = track.format.buildUpon().setLanguage(null).setLabels(emptyList()).setLabel(name).build()
+            Rendition(track.url, format, track.groupId, track.name, track.stableRenditionId)
+        }
+}
+
+/** Tells apart names used several times: "English", "English (2)"… */
+internal fun numberDuplicates(names: List<String>): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return names.map { name ->
+        val count = seen.merge(name, 1, Int::plus)
+        if (count == 1 || name.isBlank()) name else "$name ($count)"
+    }
+}
