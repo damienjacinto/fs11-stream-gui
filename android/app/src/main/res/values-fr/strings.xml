@@ -60,6 +60,7 @@
     <string name="no_favorites">Aucun favori. Pour ajouter un film ou une série, appuyez sur OK pendant la lecture, puis choisissez l\'étoile.</string>
 
     <string name="settings">Paramètres</string>
+    <string name="version">Version %1$s</string>
     <string name="automatic">Automatique</string>
     <string name="on">Activé</string>
     <string name="off">Désactivé</string>

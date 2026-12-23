@@ -45,7 +45,9 @@ const getArg = (name) => {
 const BUILD_ALL = args.includes("--all");
 const PACKAGE = args.includes("--package");
 const TARGET = getArg("--target"); // macos | win | linux
-const VERSION = getArg("--version") || readVersion();
+// Set by the release workflow; the app shows it in its settings
+const RELEASE = getArg("--version") || process.env.FS11_VERSION || null;
+const VERSION = RELEASE || readVersion();
 
 function readVersion() {
   try {
@@ -108,6 +110,11 @@ function stageApp(nwRuntimeDir) {
 
   // Copy gui/ contents to the app root
   copyRecursive(path.join(ROOT, "gui"), appDir);
+  if (RELEASE) {
+    const manifest = path.join(appDir, "package.json");
+    const content = JSON.parse(fs.readFileSync(manifest, "utf8"));
+    fs.writeFileSync(manifest, JSON.stringify({ ...content, version: RELEASE }, null, 2) + "\n");
+  }
   // Copy plugins/ into the app so the GUI can find it bundled
   copyRecursive(path.join(ROOT, "plugins"), path.join(appDir, "plugins"));
 

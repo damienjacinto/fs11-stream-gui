@@ -7,6 +7,18 @@ plugins {
 val version: String? = System.getenv("FS11_VERSION")
 val keystore: String? = System.getenv("FS11_KEYSTORE")
 
+/** The last tag, like 0.3.18, or 0.3.18+dev if the source has changed since. */
+fun sourceVersion(): String {
+    val described = runCatching {
+        providers.exec {
+            commandLine("git", "describe", "--tags", "--match", "v*", "--dirty")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim()
+    }.getOrDefault("")
+    val (number, changes) = Regex("""v(\d+\.\d+\.\d+)(.*)""").matchEntire(described)?.destructured ?: return "dev"
+    return if (changes.isEmpty()) number else "$number+dev"
+}
+
 /** 0.3.18 is 318: Android only installs an update if its number is higher. */
 fun versionNumber(name: String): Int {
     val parts = Regex("""(\d+)\.(\d{1,2})\.(\d{1,2})""").matchEntire(name) ?: error("Not a version: $name")
@@ -25,7 +37,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = version?.let(::versionNumber) ?: 1
-        versionName = version ?: "dev"
+        versionName = version ?: sourceVersion()
     }
 
     signingConfigs {

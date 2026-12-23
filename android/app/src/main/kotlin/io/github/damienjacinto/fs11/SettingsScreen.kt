@@ -3,6 +3,7 @@ package io.github.damienjacinto.fs11
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +47,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
     val settings = LocalContext.current.settings
+    val context = LocalContext.current
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     val automatic = stringResource(R.string.automatic)
     val on = stringResource(R.string.on)
     val off = stringResource(R.string.off)
@@ -58,8 +61,12 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
             .padding(start = EDGE_X, end = EDGE_X, top = 16.dp, bottom = EDGE_Y),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Setting(R.string.language) {
-            Choice(Language.entries, settings.language, label = { it.label ?: automatic }, onSelect = settings::choose)
+        Box {
+            Setting(R.string.language) {
+                Choice(Language.entries, settings.language, label = { it.label ?: automatic }, onSelect = settings::choose)
+            }
+            // Not at the end of the screen: the remote only scrolls to what it can select
+            Hint(stringResource(R.string.version, version), Modifier.align(Alignment.TopEnd).padding(top = HINT_TOP))
         }
         Setting(R.string.default_order) {
             Choice(Order.entries, settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
@@ -151,7 +158,7 @@ private fun ResetFavorites(onDone: () -> Unit) {
     val reset = remember { FocusRequester() }
     val cancel = remember { FocusRequester() }
     if (count == 0) {
-        Hint(stringResource(R.string.favorites_none))
+        Hint(stringResource(R.string.favorites_none), Modifier.padding(top = HINT_TOP))
     } else if (!confirming) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { confirming = true }, modifier = Modifier.focusRequester(reset)) {
@@ -244,9 +251,13 @@ private fun Setting(label: Int, content: @Composable () -> Unit) {
     }
 }
 
+// Puts a hint on the line of the label of its setting, which is taller
+private val HINT_TOP = 10.dp
+
 @Composable
-private fun Hint(text: String) = Text(
+private fun Hint(text: String, modifier: Modifier = Modifier) = Text(
     text,
+    modifier,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     style = MaterialTheme.typography.bodyMedium,
 )
