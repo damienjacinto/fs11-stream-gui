@@ -191,6 +191,19 @@ npx nw gui/
 > The GUI plays videos through the Streamlink plugin, from **Vidzy** or **Uqload**. The other
 > providers (dood/voe/filmoon) are not used.
 
+## Android TV app (in progress)
+
+`android/` holds a native app for Android TV and Google TV (Android 8 or newer). It needs neither
+Streamlink nor VLC: it finds the video itself and plays it with Media3. For now it plays a single
+film, from Vidzy, then from Uqload if that fails.
+
+Open the `android` folder in Android Studio, or build and install it from there with:
+
+```bash
+./gradlew installDebug
+adb shell am start -n io.github.damienjacinto.fs11/.PlayerActivity --es id 15141140
+```
+
 ## Building & releasing
 
 The project builds **self-contained executables** for macOS, Windows, and Linux

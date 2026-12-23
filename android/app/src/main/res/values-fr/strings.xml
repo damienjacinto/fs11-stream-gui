@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loading">Chargement de la vidéo…</string>
+    <string name="trying_player">%1$s n\'a pas fonctionné. Essai avec %2$s…</string>
+    <string name="no_video">Cette vidéo ne peut pas être lue pour le moment.</string>
+    <string name="site_error">Le site ne répond pas. Vérifie la connexion internet.</string>
+</resources>

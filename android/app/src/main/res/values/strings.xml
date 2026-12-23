@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">FS11 Stream</string>
+    <string name="loading">Loading the video…</string>
+    <string name="trying_player">%1$s did not work. Trying %2$s…</string>
+    <string name="no_video">This video cannot be played at the moment.</string>
+    <string name="site_error">The site is not answering. Check the internet connection.</string>
+</resources>
