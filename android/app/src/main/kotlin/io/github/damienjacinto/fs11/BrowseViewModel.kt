@@ -17,11 +17,14 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
     private val currentSite = application.currentSite
     private val settings = application.settings
     private val orders = mutableStateMapOf<Category, Order>()
+    private val genres = mutableStateMapOf<Category, Genre>()
     private var lists by mutableStateOf(Category.entries.associateWith(::newList))
 
     private fun newList(category: Category): TitleList {
         val order = order(category)
-        return TitleList("$category by $order", viewModelScope, currentSite) { page -> titles(category, order, page) }
+        val genre = genre(category)
+        val label = listOfNotNull(category, genre).joinToString(" ")
+        return TitleList("$label by $order", viewModelScope, currentSite) { page -> titles(category, genre, order, page) }
     }
 
     fun list(category: Category): TitleList = lists.getValue(category)
@@ -31,6 +34,18 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sort(category: Category, order: Order) {
         orders[category] = order
+        reload(category)
+    }
+
+    /** The only genre this list shows, until the app is closed, or null for all. */
+    fun genre(category: Category): Genre? = genres[category]
+
+    fun filter(category: Category, genre: Genre?) {
+        if (genre == null) genres.remove(category) else genres[category] = genre
+        reload(category)
+    }
+
+    private fun reload(category: Category) {
         list(category).cancel()
         lists = lists + (category to newList(category))
     }

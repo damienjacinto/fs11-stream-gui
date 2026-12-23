@@ -46,6 +46,37 @@ enum class Category(val slug: String, val isSeries: Boolean) {
     SERIES("s-tv", true),
 }
 
+/** The genres of the site's menus, with the names of their lists; null if there is none. */
+enum class Genre(private val films: String?, private val series: String?) {
+    ACTION("actions", "action-serie-"),
+    ADVENTURE("aventures", "aventure-series-"),
+    ANIMATION("animations", "animation-serie-"),
+    BIOPIC("biopics", "serie-biopic-"),
+    COMEDY("comedies", "comedie-serie-"),
+    CRIME("policiers", "policier-series-"),
+    DOCUMENTARY("documentaires", "documentaire-serie-"),
+    DRAMA("drames", "drame-serie-"),
+    FAMILY("familles", "familles-series-"),
+    FANTASY("fantastiques", "fantastique-series-"),
+    HISTORICAL("historiques", "serie-historiques-"),
+    HORROR("epouvante-horreurs", "horreur-serie-"),
+    K_DRAMA(null, "k-drama-"),
+    LEGAL(null, "judiciare-series-"),
+    LIVE_SHOWS("spectacle", null),
+    MARTIAL_ARTS("art-martiaux", null),
+    MEDICAL(null, "medical-series-"),
+    REALITY_TV(null, "streaming-tv-realits"),
+    ROMANCE("romances", "romance-series-"),
+    SCIENCE_FICTION("science-fictions", "science-fiction-series-"),
+    SPY("espionnages", null),
+    THRILLER("thrillers", "thriller-series-"),
+    WAR("guerres", null),
+    WESTERN("westerns", "western-series-"),
+    ;
+
+    fun slug(category: Category): String? = if (category.isSeries) series else films
+}
+
 /**
  * The orders of the site's lists, by the names it gives them. It also has
  * "comm_num", left out because it gives the same lists as [NEWEST].
@@ -62,17 +93,21 @@ class Site(private val domain: String, private val http: Http) {
     val origin get() = "https://$domain/"
 
     /** One page of a list; the first one is number 1. */
-    fun titles(category: Category, order: Order, page: Int): TitlePage {
+    fun titles(category: Category, genre: Genre?, order: Order, page: Int): TitlePage {
         val start = if (page > 1) "cstart=$page&" else ""
+        val slug = genre?.slug(category) ?: category.slug
+        // The only genre that is not a category for the site
+        val kind = if (genre == Genre.LIVE_SHOWS) "xfsearch" else "cat"
+        val list = if (genre == Genre.LIVE_SHOWS) "xfname=genre-1&xf=$slug" else "category=$slug"
         // The site remembers the order for the session; without one, each page needs it
         val sort = mapOf(
             "dlenewssortby" to order.field,
             "dledirection" to order.direction,
-            "set_new_sort" to "dle_sort_cat",
-            "set_direction_sort" to "dle_direction_cat",
+            "set_new_sort" to "dle_sort_$kind",
+            "set_direction_sort" to "dle_direction_$kind",
         )
         val html = http.request(
-            "${origin}index.php?${start}do=cat&category=${category.slug}", origin, sort.takeIf { order != Order.NEWEST },
+            "${origin}index.php?${start}do=$kind&$list", origin, sort.takeIf { order != Order.NEWEST },
         )
         val document = Jsoup.parse(html)
         val titles = document.select("a.short-poster[href]").mapNotNull { link ->

@@ -16,7 +16,7 @@ class SiteTest {
         Site("example.org", { url, _, _ ->
             if (expectedUrl != null) assertEquals(expectedUrl, url)
             html
-        }).titles(category, Order.NEWEST, page)
+        }).titles(category, null, Order.NEWEST, page)
 
     @Test
     fun `titles are read with their posters`() {
@@ -53,11 +53,31 @@ class SiteTest {
     }
 
     @Test
+    fun `a genre has its own list`() {
+        val requests = mutableListOf<String>()
+        val site = Site("example.org", { url, _, form ->
+            requests += url.removePrefix("https://example.org/index.php?") + form?.get("set_new_sort")?.let { " $it" }.orEmpty()
+            ""
+        })
+        site.titles(Category.FILMS, Genre.ACTION, Order.NEWEST, 1)
+        site.titles(Category.SERIES, Genre.ACTION, Order.A_TO_Z, 2)
+        site.titles(Category.FILMS, Genre.LIVE_SHOWS, Order.A_TO_Z, 2)
+        assertEquals(
+            listOf(
+                "do=cat&category=actions",
+                "cstart=2&do=cat&category=action-serie- dle_sort_cat",
+                "cstart=2&do=xfsearch&xfname=genre-1&xf=spectacle dle_sort_xfsearch",
+            ),
+            requests,
+        )
+    }
+
+    @Test
     fun `every page is asked for in the order chosen`() {
         val forms = mutableListOf<Map<String, String>?>()
         val site = Site("example.org", { _, _, form -> "".also { forms += form } })
-        site.titles(Category.FILMS, Order.NEWEST, 1)
-        site.titles(Category.FILMS, Order.A_TO_Z, 2)
+        site.titles(Category.FILMS, null, Order.NEWEST, 1)
+        site.titles(Category.FILMS, null, Order.A_TO_Z, 2)
         val sort = mapOf(
             "dlenewssortby" to "title", "dledirection" to "asc",
             "set_new_sort" to "dle_sort_cat", "set_direction_sort" to "dle_direction_cat",
