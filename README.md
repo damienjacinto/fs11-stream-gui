@@ -105,6 +105,7 @@ Streamlink opens the stream and launches VLC automatically.
 | Option | Values | Description |
 |--------|--------|-------------|
 | `--fs11-version` | films: `default`, `vostfr`, `vff`, `vfq`; series: `default`, `vf`, `vostfr`, `vo` | Audio/version variant (default: `default`) |
+| `--fs11-audio` | `french`, `original` | Sound to play if the video has it (default: the one in the language of the system) |
 | `--fs11-episode` | episode number | Episode to play, for series (default: first available) |
 | `--fs11-provider` | `auto`, or a list such as `vidzy,uqload` | Providers to try, in order (default: `auto`, all of them) |
 
@@ -172,8 +173,9 @@ npx nw gui/
   selected one on the right
 - **Click a film** → `streamlink --plugin-dir <plugins> fs11://<domain>/<id> best` → VLC opens
 - **Click a series** → pick a season, a version (VF/VOSTFR) and an episode → VLC opens
-- **Watching**: the films and seasons whose video you started in the last 15 days, the last one
-  first. *Settings* can change that to 5 or 30 days
+- **Watching**: the films and series whose video you started in the last 15 days, the last one
+  first. A series opens at the season and episode you played last. *Settings* can change that to 5 or 30 days. An unfinished film can be resumed where it
+  was stopped, if the app stayed open while it played in VLC
 - **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
   series, each season is a favorite of its own. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
@@ -183,6 +185,8 @@ npx nw gui/
 - **Settings**: the language (English by default, or French) and the site's domain. By default it is the one announced on
   [fstream.info](https://fstream.info/), read at each start. *Refresh* reads it again, and
   entering another domain replaces it (it is then no longer read at start)
+- **Audio**: films play in French, or in their original version if chosen in *Settings*, when they
+  have it. Series follow the version chosen above the episodes
 - **Players**: videos play from Vidzy, then from Uqload if that fails. The *Players* tab of the
   settings changes the order or turns one off
 - **Files**: settings, logs and the browser profile are all in one `fs11-data` folder next to
@@ -208,9 +212,10 @@ posters, and filtered by genre.
 In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
 audio and subtitles. An unfinished video resumes where it was left.
 
-*Watching* lists the films and seasons started in the last 15 days, or 5 or 30 as chosen in the settings.
+*Watching* lists the films and series started in the last 15 days, or 5 or 30 as chosen in the settings. A
+series opens at the season and episode played last.
 
-The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the
+The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the audio of the films, the
 default order, an option to show details of the selected title, the player to try first, the automatic backup, the site address and a reset of the favorites. Favorites
 and settings are separate from the desktop app's.
 

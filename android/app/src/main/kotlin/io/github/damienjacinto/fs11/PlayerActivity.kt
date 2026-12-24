@@ -65,6 +65,14 @@ class PlayerActivity : ComponentActivity() {
     private val id get() = title.id
     private var version: Version? = null // for an episode
     private var episode = 0
+
+    /** The version chosen for an episode says it, and the settings for a film. */
+    private val audio
+        get() = when (version) {
+            null -> settings.audio
+            Version.VF -> Audio.FRENCH
+            Version.VOSTFR -> Audio.ORIGINAL
+        }
     private var position = C.TIME_UNSET // where to start or resume
     private var playWhenReady = true
 
@@ -201,7 +209,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun embeds(site: Site): Map<Provider, String> {
-        val version = version ?: return site.filmEmbeds(id)
+        val version = version ?: return site.filmEmbeds(id, audio)
         return site.episodes(id)[version]?.find { it.number == episode }?.embeds.orEmpty()
     }
 
@@ -242,7 +250,7 @@ class PlayerActivity : ComponentActivity() {
     private fun play(stream: Stream) {
         val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("Referer" to stream.referer))
         val media = HlsMediaSource.Factory(ResolvingDataSource.Factory(http, SignedUrls(stream.url)))
-            .setPlaylistParserFactory(TrackNames())
+            .setPlaylistParserFactory(TrackNames(audio))
             .createMediaSource(MediaItem.fromUri(stream.url))
         val movie = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
         val player = ExoPlayer.Builder(this)
@@ -273,7 +281,7 @@ class PlayerActivity : ComponentActivity() {
                 // Also called after a skip or a change of quality
                 if (firstImageAt != null) return
                 firstImageAt = SystemClock.elapsedRealtime()
-                watching.add(title)
+                watching.add(title, version, episode.takeIf { version != null })
                 if (position != C.TIME_UNSET && position > 0) showTime(getString(R.string.resuming, time(position)))
             }
 

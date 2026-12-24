@@ -288,6 +288,7 @@
       z-index: 1;
     }
     .card, .retry { scroll-margin: 1.5rem; }
+    #picker .episode.watched::before { content: "▶"; margin-right: 0.5rem; color: #e94560; }
     #picker .episodes { padding: 0.375rem; } /* room for the focus outline */
 
     /* TV mode: larger, with a margin for TVs that crop the screen edges */
@@ -298,6 +299,7 @@
     html.tv #info { font-size: 1rem; }
     html.tv #info .description { font-size: 1.125rem; }
     html.tv .card .meta { display: none; }
+    html.tv .card .meta.watched { display: block; font-size: 0.875rem; }
     html.tv .nav-btn, html.tv #search-box, html.tv #picker input { font-size: 1.125rem; }
     html.tv #picker .panel { max-width: 45rem; }
     html.tv #picker form { max-width: 60rem; height: min(100%, 42rem); }
@@ -336,7 +338,10 @@
   <script>
     "use strict";
     const { execFile, spawn } = require("child_process");
+    const { randomBytes } = require("crypto");
+    const http = require("http");
     const https = require("https");
+    const net = require("net");
     const os = require("os");
     const path = require("path");
     const fs = require("fs");
@@ -525,6 +530,7 @@
       for (const el of root.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
       for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
       for (const el of root.querySelectorAll("[data-title]")) el.textContent = displayTitle(el.dataset.title);
+      for (const el of root.querySelectorAll("[data-episode]")) el.textContent = t("episode", { number: el.dataset.episode });
     }
 
     function setLanguage(code) {
@@ -662,7 +668,8 @@
     let showingFavorites = false; // whether they are the list on screen
     let showingWatched = false; // the same for the titles being watched
 
-    // `at` is only known for the titles being watched
+    // `at` is only known for the titles being watched, `position` for the
+    // unfinished films among them, `episode` and `version` for the seasons
     function readCards(saved) {
       const cards = [];
       for (const card of Array.isArray(saved) ? saved : []) {
@@ -674,6 +681,8 @@
           poster: /^https:\/\//.test(card.poster) ? card.poster : "",
           series: card.series === true,
           ...(Number.isFinite(card.at) && { at: card.at }),
+          ...(card.position > 0 && { position: Number(card.position) }),
+          ...(card.episode > 0 && { episode: Number(card.episode), version: String(card.version) }),
         });
       }
       return cards;
@@ -739,24 +748,68 @@
       if (index >= 0) focusEl(gridEl.querySelectorAll(".card")[Math.min(index, cards.length - 1)]) || focusHeader();
     }
 
+    // The sound of the films, "french" or "original"
+    let audio = settings.audio === "original" ? "original" : "french";
+
     // --- Watching ------------------------------------------------------------
-    // The films and seasons whose video was started, the last one first, with
-    // the time. Kept for the longest choice of the settings, so that choosing a
-    // longer time brings titles back.
+    // The films and series whose video was started, the last one first, with the
+    // time. A series is at the last season watched. Kept for the longest choice of
+    // the settings, so that choosing a longer time brings titles back.
     const WATCHING_DAYS = [5, 15, 30];
     let watchingDays = WATCHING_DAYS.includes(settings.watchingDays) ? settings.watchingDays : 15;
     let watched = readCards(settings.watching).filter(({ at }) => at);
+    // The first versions kept each season
+    watched = watched.filter((card, i) => watched.findIndex((other) => seriesKey(other) === seriesKey(card)) === i);
+
+    // The same for all the seasons of a series, which the site only links by
+    // their names
+    function seriesKey({ id, title, series }) {
+      const m = series && /^(.*?)[\s\-–/:]*\bsaison\s+\d+/i.exec(title);
+      return (m && m[1].toLowerCase()) || id;
+    }
 
     function watchedSince(days) {
       return watched.filter(({ at }) => Date.now() - at < days * 24 * 3600 * 1000);
     }
 
-    // On screen, the list only changes the next time it is opened, so that the
-    // selection does not jump
-    function addWatched(card) {
-      watched = watchedSince(Math.max(...WATCHING_DAYS)).filter(({ id }) => id !== card.id);
-      watched.unshift({ ...savedCard(card), at: Date.now() });
-      log("INFO", `Watching: ${card.id}`);
+    // On screen, a title only moves to the front the next time the list is
+    // opened, so that the selection does not jump. Its season can change.
+    // `episode` is { version, number }, or null for a film.
+    function addWatched(card, episode) {
+      const key = seriesKey(card);
+      const entry = watched.find((other) => seriesKey(other) === key) || {};
+      const el = showingWatched && entry.id && gridEl.querySelector(`.card[data-id="${entry.id}"]`);
+      // The same object, as the card on screen uses it
+      Object.assign(entry, savedCard(card), { at: Date.now() }, episode && { episode: episode.number, version: episode.version });
+      watched = [entry, ...watchedSince(Math.max(...WATCHING_DAYS)).filter((other) => other !== entry)];
+      if (el) fillCard(el, entry);
+      markWatchedEpisode();
+      log("INFO", `Watching: ${card.id}${episode ? ` episode ${episode.number}` : ""}`);
+      saveSetting("watching", watched);
+    }
+
+    // The last episode played, in the list of episodes on screen if there is one
+    function markWatchedEpisode() {
+      const list = pickerEl.querySelector(".episodes");
+      const entry = list && watched.find(({ id }) => id === list.dataset.id);
+      for (const el of list ? list.children : []) {
+        el.classList.toggle("watched", Boolean(entry) && Number(el.dataset.number) === entry.episode);
+      }
+    }
+
+    // Where an unfinished film was stopped, in seconds, or 0
+    function resumePosition(card) {
+      const saved = watched.find(({ id }) => id === card.id);
+      return (saved && saved.position) || 0;
+    }
+
+    // Nothing to resume for a film just started, or at its credits. `length` is
+    // 0 if it is not known.
+    function setResumePosition(card, position, length) {
+      const saved = watched.find(({ id }) => id === card.id);
+      if (!saved) return;
+      if (position >= 60 && !(length && position >= length * 0.95)) saved.position = Math.floor(position);
+      else delete saved.position;
       saveSetting("watching", watched);
     }
 
@@ -1124,25 +1177,35 @@
       appendCards(cards);
     }
 
+    // `el` is made by appendCards
+    function fillCard(el, card) {
+      el.dataset.id = card.id;
+      const img = el.querySelector("img");
+      if (img.src !== card.poster) img.src = card.poster;
+      const title = el.querySelector(".title");
+      title.dataset.title = card.title || "";
+      title.textContent = displayTitle(card.title);
+      const meta = el.querySelector(".meta");
+      meta.classList.toggle("watched", Boolean(card.episode));
+      if (card.episode) meta.dataset.episode = card.episode;
+      meta.textContent = card.episode ? t("episode", { number: card.episode }) : `#${card.id}`;
+      markFavorite(el, isFavorite(card));
+    }
+
     function appendCards(cards) {
       for (const card of cards) {
         const el = document.createElement("button");
         el.className = "card";
-        el.dataset.id = card.id;
         // Scraped values are untrusted and this page has Node access, so build
         // the card with DOM APIs instead of innerHTML.
         const img = document.createElement("img");
         img.alt = "";
         img.loading = "lazy";
         img.addEventListener("error", () => { img.style.display = "none"; });
-        img.src = card.poster;
         const title = document.createElement("div");
         title.className = "title";
-        title.dataset.title = card.title || "";
-        title.textContent = displayTitle(card.title);
         const meta = document.createElement("div");
         meta.className = "meta";
-        meta.textContent = `#${card.id}`;
         const info = document.createElement("div");
         info.className = "info";
         info.append(title, meta);
@@ -1151,11 +1214,11 @@
         const star = document.createElement("span");
         star.className = "star";
         el.append(img, info, star);
-        markFavorite(el, isFavorite(card));
+        fillCard(el, card);
         el.addEventListener("click", (e) => {
           if (e.target === star) toggleFavorite(card);
           else if (card.series) openPicker(card);
-          else launchStream(card);
+          else openFilm(card);
         });
         el.addEventListener("favorite", () => toggleFavorite(card));
         el.addEventListener("focus", () => selectInfo(card));
@@ -1470,17 +1533,25 @@
         return;
       }
       setStatus(t("chooseEpisode"), "success");
+      // Go on from the last episode played, unless only switching season
+      const last = watched.find(({ id }) => id === card.id);
+      if (last && last.version && !knownSeasons) pickerVersion = last.version;
 
       const tabs = make("div", "versions");
       const episodesEl = make("div", "episodes");
+      episodesEl.dataset.id = card.id;
       const show = ({ version, episodes }, tab) => {
         for (const other of tabs.children) other.classList.toggle("active", other === tab);
         episodesEl.textContent = "";
         for (const { number, title } of episodes) {
           const button = make("button", "nav-btn episode", t("episode", { number }) + (title ? ` - ${title}` : ""));
+          button.dataset.number = number;
           button.addEventListener("click", () => launchStream(card, { version, number }));
           episodesEl.appendChild(button);
         }
+        markWatchedEpisode();
+        const played = episodesEl.querySelector(".watched");
+        if (played) played.scrollIntoView({ block: "center" });
       };
       for (const entry of versions) {
         const tab = make("button", "nav-btn", VERSION_LABELS[entry.version]);
@@ -1493,7 +1564,7 @@
       body.replaceWith(tabs, episodesEl);
       const selected = Math.max(0, versions.findIndex(({ version }) => version === pickerVersion));
       show(versions[selected], tabs.children[selected]);
-      if (document.activeElement === close) focusEl(episodesEl.firstChild);
+      if (document.activeElement === close) focusEl(episodesEl.querySelector(".watched") || episodesEl.firstChild);
     }
 
     pickerEl.addEventListener("click", (e) => {
@@ -1536,6 +1607,12 @@
           <div class="tab" data-tab="general">
             <label data-i18n="language"></label>
             <div class="versions" id="languages"></div>
+            <label data-i18n="audio"></label>
+            <div class="versions" id="audio-choice">
+              <button type="button" class="nav-btn" data-audio="french" data-i18n="audioFrench"></button>
+              <button type="button" class="nav-btn" data-audio="original" data-i18n="audioOriginal"></button>
+            </div>
+            <div class="note" data-i18n="audioHelp"></div>
             <label data-i18n="defaultOrder"></label>
             <div class="versions" id="orders"></div>
             <label data-i18n="info"></label>
@@ -1683,6 +1760,21 @@
       };
       showDays();
 
+      const audioButtons = form.querySelectorAll("#audio-choice button");
+      const markAudio = () => {
+        for (const button of audioButtons) button.classList.toggle("active", button.dataset.audio === audio);
+      };
+      markAudio();
+      for (const button of audioButtons) {
+        button.addEventListener("click", () => {
+          if (button.dataset.audio === audio) return;
+          audio = button.dataset.audio;
+          log("INFO", `Audio: ${audio}`);
+          saveSetting("audio", audio);
+          markAudio();
+        });
+      }
+
       const infoButtons = form.querySelectorAll("#info-choice button");
       const markInfo = () => {
         for (const button of infoButtons) button.classList.toggle("active", button.dataset.info === String(showInfo));
@@ -1819,7 +1911,8 @@
       placePicker();
       pickerEl.hidden = false;
       gridEl.inert = true;
-      input.focus();
+      // At the top of the tab
+      focusEl(form.querySelector("#languages .active"));
     }
 
     // Fill the Players tab `tabEl`. Changes are saved at once.
@@ -2215,8 +2308,127 @@
       return Object.hasOwn(PLAYER_NAMES, id) ? id : null;
     }
 
-    // `episode` is { version, number } for series, omitted for films.
-    function launchStream(card, episode) {
+    function formatTime(seconds) {
+      const two = (n) => String(Math.floor(n)).padStart(2, "0");
+      return `${Math.floor(seconds / 3600)}:${two((seconds / 60) % 60)}:${two(seconds % 60)}`;
+    }
+
+    // Ask before resuming: VLC cannot go back to what came before
+    function openFilm(card) {
+      const position = resumePosition(card);
+      if (!position) {
+        launchStream(card);
+        return;
+      }
+      closePicker();
+      pickerOpener = document.activeElement;
+      pickerEl.innerHTML = `
+        <div class="panel">
+          <div class="top">
+            <h2></h2>
+            <button class="nav-btn" data-i18n="close"></button>
+          </div>
+          <div class="versions genres"></div>
+        </div>`;
+      translate(pickerEl);
+      pickerEl.querySelector("h2").textContent = displayTitle(card.title);
+      pickerEl.querySelector("button").addEventListener("click", closePicker);
+      const row = pickerEl.querySelector(".genres");
+      const choices = [[t("resumeAt", { time: formatTime(position) }), position], [t("startOver"), 0]];
+      for (const [label, from] of choices) {
+        const button = document.createElement("button");
+        button.className = "nav-btn";
+        button.textContent = label;
+        button.classList.toggle("active", from > 0);
+        button.addEventListener("click", () => {
+          closePicker();
+          launchStream(card, null, from);
+        });
+        row.appendChild(button);
+      }
+      placePicker();
+      pickerEl.hidden = false;
+      gridEl.inert = true;
+      focusEl(row.firstChild);
+    }
+
+    // Whether Streamlink opens VLC, as it does unless its own settings say otherwise
+    function opensVlc() {
+      const home = os.homedir();
+      const folders = [
+        process.env.APPDATA && path.join(process.env.APPDATA, "streamlink"),
+        path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "streamlink"),
+        path.join(home, "Library", "Application Support", "streamlink"),
+      ];
+      for (const folder of folders.filter(Boolean)) {
+        try {
+          const m = /^\s*player\s*=\s*(.+)$/m.exec(fs.readFileSync(path.join(folder, "config"), "utf8"));
+          if (m && !/vlc/i.test(m[1])) return false;
+        } catch {
+          // no settings there
+        }
+      }
+      return true;
+    }
+
+    function findFreePort() {
+      return new Promise((resolve, reject) => {
+        const server = net.createServer();
+        server.on("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+          const { port } = server.address();
+          server.close(() => resolve(port));
+        });
+      });
+    }
+
+    // VLC tells where it is through a local web page, protected by a password
+    // that changes for each video. Resolves to null when it is not playing.
+    function askVlc({ port, password }) {
+      return new Promise((resolve) => {
+        const options = { host: "127.0.0.1", port, path: "/requests/status.json", auth: `:${password}`, timeout: 2000 };
+        const req = http.get(options, (res) => {
+          let body = "";
+          res.on("data", (chunk) => { body += chunk; });
+          res.on("error", () => resolve(null));
+          res.on("end", () => {
+            try {
+              const { state, time } = JSON.parse(body);
+              resolve(["playing", "paused"].includes(state) && Number.isFinite(time) ? time : null);
+            } catch {
+              resolve(null);
+            }
+          });
+        });
+        req.on("timeout", () => req.destroy());
+        req.on("error", () => resolve(null));
+      });
+    }
+
+    // Keep the position of a film up to date while it plays. Returns a function
+    // to call once it is over.
+    function followFilm({ card, vlc, from }, length) {
+      let position = null;
+      let saved = from;
+      const timer = setInterval(async () => {
+        const time = await askVlc(vlc);
+        if (time === null) return;
+        position = from + time;
+        if (Math.abs(position - saved) < 10) return;
+        saved = position;
+        setResumePosition(card, position, length);
+      }, 2000);
+      return () => {
+        clearInterval(timer);
+        if (position === null) return;
+        setResumePosition(card, position, length);
+        log("INFO", `Film ${card.id} stopped at ${formatTime(position)} of ${formatTime(length)}`);
+      };
+    }
+
+    // `episode` is { version, number } for series, null for films, which can
+    // start `from` a number of seconds.
+    async function launchStream(card, episode = null, from = 0) {
       // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
       // (via the fs11 plugin) and opens VLC.
       const label = displayTitle(card.title || card.id) + (episode ? ` - ${t("episode", { number: episode.number })}` : "");
@@ -2225,7 +2437,23 @@
         log("INFO", `launchStream: ${key} is already starting`);
         return;
       }
-      launch = { key, starting: true, card };
+      const current = { key, starting: true, card, episode, from: Math.max(0, from - 10) }; // a reminder of what came before
+      launch = current;
+      if (!episode && opensVlc()) {
+        try {
+          current.vlc = { port: await findFreePort(), password: randomBytes(16).toString("hex") };
+        } catch (err) {
+          log("ERROR", `The position of the film will not be known: ${err.message}`);
+        }
+        if (launch !== current) return;
+      }
+      const playerArgs = [
+        ...(isTvMode() ? ["--fullscreen"] : []),
+        ...(current.vlc ? [
+          "--extraintf", "http", "--http-host", "127.0.0.1",
+          "--http-port", current.vlc.port, "--http-password", current.vlc.password,
+        ] : []),
+      ];
       // The fs11 scheme makes the plugin accept any domain
       const url = `fs11://${siteDomain()}/${card.id}`;
       log("INFO", `launchStream: ${url} | plugin-dir=${PLUGIN_DIR}`);
@@ -2237,12 +2465,15 @@
         "--ringbuffer-size", "64M",
         "--stream-segment-threads", "2",
         "--stream-segment-attempts", "5",
-        ...(isTvMode() ? ["--player-args=--fullscreen"] : []),
+        ...(playerArgs.length ? [`--player-args=${playerArgs.join(" ")}`] : []),
+        ...(current.from ? ["--hls-start-offset", String(current.from)] : []),
+        // The version chosen for an episode says it
+        "--fs11-audio", episode ? (episode.version === "vf" ? "french" : "original") : audio,
         ...(episode ? ["--fs11-version", episode.version, "--fs11-episode", String(episode.number)] : []),
         url,
         "best",
       ];
-      runStreamlink(launch, label, args, 1, enabledPlayers());
+      runStreamlink(current, label, args, 1, enabledPlayers());
     }
 
     // The plugin tries `order`, a list of players, until one gives a stream. If
@@ -2252,7 +2483,7 @@
       // A newer launch takes over the status bar
       const show = (msg, type) => { if (launch === current) setStatus(msg, type); };
       show(t("launching", { title: label }) + (attempt > 1 ? ` ${t("attempt", { attempt, max: MAX_ATTEMPTS })}` : ""), "success");
-      log("INFO", `Spawning (attempt ${attempt}): ${STREAMLINK} ${args.join(" ")}`);
+      log("INFO", `Spawning (attempt ${attempt}): ${STREAMLINK} ${args.join(" ").replace(/(--http-password )\w+/, "$1…")}`);
 
       // A file rather than a pipe: a pipe would break the video when the app
       // is closed during playback.
@@ -2281,19 +2512,25 @@
       });
       if (out !== "ignore") fs.closeSync(out); // the child has its own copy
 
+      let stopFollowing = () => {};
       const watcher = setInterval(() => {
         if (!/Starting player/.test(readOutput())) return;
         clearInterval(watcher);
         current.starting = false;
         const player = usedPlayer(readOutput());
         log("INFO", `Playing with ${player || "?"}`);
-        addWatched(current.card);
+        addWatched(current.card, current.episode);
+        if (current.vlc) {
+          const [, seconds] = /Duration: (\d+) s/.exec(readOutput()) || [];
+          stopFollowing = followFilm(current, Number(seconds) || 0);
+        }
         // Say so when it is not the usual player
         const backup = player && player !== enabledPlayers()[0] ? ` (${PLAYER_NAMES[player]})` : "";
         show(t("playing", { title: label }) + backup, "success");
       }, 500);
       const finish = () => {
         clearInterval(watcher);
+        stopFollowing();
         const output = readOutput();
         fs.unlink(outFile, () => {});
         return output;

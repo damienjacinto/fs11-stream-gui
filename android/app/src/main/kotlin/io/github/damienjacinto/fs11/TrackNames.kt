@@ -1,5 +1,6 @@
 package io.github.damienjacinto.fs11
 
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistParserFactory
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
@@ -13,9 +14,11 @@ import androidx.media3.exoplayer.upstream.ParsingLoadable
  * Makes the player's menus show the names of the tracks, like "French
  * (Canadien)". They only do so for tracks without a language: with one, a video
  * with three kinds of French has "French" three times.
+ *
+ * As the player then cannot tell the languages, this also makes [audio] the default.
  */
 @UnstableApi
-class TrackNames : HlsPlaylistParserFactory {
+class TrackNames(private val audio: Audio) : HlsPlaylistParserFactory {
     private val factory = DefaultHlsPlaylistParserFactory()
 
     override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
@@ -28,10 +31,23 @@ class TrackNames : HlsPlaylistParserFactory {
 
     private fun withNames(playlist: HlsMultivariantPlaylist) = with(playlist) {
         HlsMultivariantPlaylist(
-            baseUri, tags, variants, videos, withNames(audios), withNames(subtitles), closedCaptions,
+            baseUri, tags, variants, videos, withNames(withDefault(audios)), withNames(subtitles), closedCaptions,
             muxedAudioFormat, muxedCaptionFormats, hasIndependentSegments, variableDefinitions,
             sessionKeyDrmInitData, contentSteeringInfo,
         )
+    }
+
+    private fun withDefault(tracks: List<Rendition>): List<Rendition> {
+        val described = tracks.map {
+            AudioTrack(it.name, it.format.language, it.format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0)
+        }
+        // Each quality can have its own group, with the same names
+        val chosen = chooseTrack(described, audio)?.let { described[it].name } ?: return tracks
+        return tracks.map {
+            val others = it.format.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()
+            val flags = if (it.name == chosen) others or C.SELECTION_FLAG_DEFAULT else others
+            Rendition(it.url, it.format.buildUpon().setSelectionFlags(flags).build(), it.groupId, it.name, it.stableRenditionId)
+        }
     }
 
     private fun withNames(tracks: List<Rendition>): List<Rendition> =
