@@ -35,6 +35,7 @@
     <string name="genre_war">Guerre</string>
     <string name="genre_western">Western</string>
     <string name="season">Saison %1$s</string>
+    <string name="season_and_episode">S%1$d · Ép. %2$d</string>
     <string name="untitled">Sans titre</string>
     <string name="loading_list">Chargement…</string>
     <string name="list_error">La liste n\'a pas pu être chargée.</string>
@@ -74,6 +75,10 @@
     <string name="off">Désactivé</string>
     <string name="cancel">Annuler</string>
     <string name="language">Langue</string>
+    <string name="audio">Audio</string>
+    <string name="audio_french">Français</string>
+    <string name="audio_original">Version originale</string>
+    <string name="audio_hint">Pour les films, si elle existe. Pour les séries, choisissez VF ou VOSTFR au-dessus des épisodes.</string>
     <string name="default_order">Ordre par défaut</string>
     <string name="info">Infos des films et séries</string>
     <string name="info_hint">Affiche 5 titres par ligne, et à droite les détails de celui choisi.</string>

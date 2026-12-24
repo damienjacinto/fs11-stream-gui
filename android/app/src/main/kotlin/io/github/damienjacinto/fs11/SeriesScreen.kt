@@ -119,7 +119,8 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
                     )
                     key(season.id, version) {
                         Episodes(
-                            episodes.getValue(version), content, left = favorite,
+                            episodes.getValue(version), watched = LocalContext.current.watching[season]?.episode,
+                            content, left = favorite,
                             onPlay = { onPlay(season, version, it) },
                         )
                     }
@@ -159,10 +160,18 @@ private fun Seasons(seasons: List<Title>, current: Title, onSelect: (Title) -> U
 }
 
 @Composable
-private fun Episodes(episodes: List<Episode>, first: FocusRequester, left: FocusRequester, onPlay: (Episode) -> Unit) {
+private fun Episodes(
+    episodes: List<Episode>,
+    watched: Int?, // the last one played
+    start: FocusRequester, // the one to select first
+    left: FocusRequester,
+    onPlay: (Episode) -> Unit,
+) {
     val shape = RoundedCornerShape(8.dp)
+    val startIndex = episodes.indexOfFirst { it.number == watched }.coerceAtLeast(0)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().focusRestorer(first),
+        modifier = Modifier.fillMaxSize().focusRestorer(start),
+        state = rememberLazyListState((startIndex - 1).coerceAtLeast(0)), // with the one before
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(start = 8.dp, end = EDGE_X, top = 8.dp, bottom = EDGE_Y),
     ) {
@@ -173,7 +182,7 @@ private fun Episodes(episodes: List<Episode>, first: FocusRequester, left: Focus
                     .fillMaxWidth()
                     // Not always at the same height, so it would not be found
                     .focusProperties { this.left = left }
-                    .then(if (index == 0) Modifier.focusRequester(first) else Modifier),
+                    .then(if (index == startIndex) Modifier.focusRequester(start) else Modifier),
                 shape = CardDefaults.shape(shape),
                 colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.border(
@@ -183,9 +192,9 @@ private fun Episodes(episodes: List<Episode>, first: FocusRequester, left: Focus
             ) {
                 val number = stringResource(R.string.episode, episode.number)
                 Text(
-                    if (episode.name.isEmpty()) number else "$number - ${episode.name}",
+                    (if (episode.number == watched) "▶  " else "") + if (episode.name.isEmpty()) number else "$number - ${episode.name}",
                     Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (episode.number == watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,

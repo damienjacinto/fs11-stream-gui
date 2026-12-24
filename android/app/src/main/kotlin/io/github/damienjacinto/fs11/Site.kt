@@ -13,6 +13,13 @@ import org.jsoup.parser.Parser
 data class Title(val id: String, val name: String, val poster: String?, val isSeries: Boolean) {
     /** The number of the season, if the name has one. */
     val season: Int? get() = SEASON.find(name)?.groupValues?.get(1)?.toIntOrNull()
+
+    /** The same for all the seasons of a series, which the site only links by their names. */
+    val seriesKey: String
+        get() {
+            val start = SEASON.find(name)?.range?.first?.takeIf { isSeries } ?: return id
+            return name.take(start).trimEnd(' ', '-', '–', '/', ':').lowercase().ifEmpty { id }
+        }
 }
 
 internal val SEASON = Regex("""\bsaison\s+(\d+)""", RegexOption.IGNORE_CASE)
@@ -142,10 +149,18 @@ class Site(private val domain: String, private val http: Http) {
         )
     }
 
-    /** The embed page of a film on each player that has it. Empty if there is none yet. */
-    fun filmEmbeds(id: String): Map<Provider, String> {
+    /**
+     * The embed page of a film on each player that has it. Empty if there is
+     * none yet. Some players have the original version as another video, with
+     * subtitles; the others have it as a sound track, or not at all.
+     */
+    fun filmEmbeds(id: String, audio: Audio = Audio.FRENCH): Map<Provider, String> {
         val players = json("engine/ajax/film_api.php?id=$id", ::JSONObject).optJSONObject("players")
-        return embeds { players?.optJSONObject(it.id)?.optString("default") }
+        return embeds { provider ->
+            val versions = players?.optJSONObject(provider.id)
+            val original = versions?.optString(Version.VOSTFR.id).orEmpty().takeIf { audio == Audio.ORIGINAL }
+            original?.ifEmpty { null } ?: versions?.optString("default")
+        }
     }
 
     /** The episodes of a season that can be played, by version, in order. */

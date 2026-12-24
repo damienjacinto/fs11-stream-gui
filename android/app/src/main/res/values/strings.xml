@@ -36,6 +36,7 @@
     <string name="genre_war">War</string>
     <string name="genre_western">Western</string>
     <string name="season">Season %1$s</string>
+    <string name="season_and_episode">S%1$d · Ep. %2$d</string>
     <string name="untitled">Untitled</string>
     <string name="loading_list">Loading…</string>
     <string name="list_error">The list could not be loaded.</string>
@@ -74,6 +75,10 @@
     <string name="off">Off</string>
     <string name="cancel">Cancel</string>
     <string name="language">Language</string>
+    <string name="audio">Audio</string>
+    <string name="audio_french">French</string>
+    <string name="audio_original">Original version</string>
+    <string name="audio_hint">For films, when they have it. For series, choose VF or VOSTFR above the episodes.</string>
     <string name="default_order">Default order</string>
     <string name="info">Film and series info</string>
     <string name="info_hint">Shows 5 titles per row, and details of the selected one on the right.</string>

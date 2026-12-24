@@ -52,6 +52,7 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
     val automatic = stringResource(R.string.automatic)
     val on = stringResource(R.string.on)
     val off = stringResource(R.string.off)
+    val audios = Audio.entries.associateWith { stringResource(it.label) }
     val orders = Order.entries.associateWith { stringResource(it.label) }
     val days = Watching.DAYS.associateWith { pluralStringResource(R.plurals.days, it, it) }
     val backup = remember { FocusRequester() }
@@ -68,6 +69,10 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
             }
             // Not at the end of the screen: the remote only scrolls to what it can select
             Hint(stringResource(R.string.version, version), Modifier.align(Alignment.TopEnd).padding(top = HINT_TOP))
+        }
+        Setting(R.string.audio) {
+            Choice(Audio.entries, settings.audio, label = audios::getValue, onSelect = settings::choose)
+            Hint(stringResource(R.string.audio_hint))
         }
         Setting(R.string.default_order) {
             Choice(Order.entries, settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)

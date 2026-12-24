@@ -225,9 +225,15 @@ internal val Order.label
 private fun WatchingGrid(state: LazyGridState, onOpen: (Title) -> Unit) {
     val context = LocalContext.current
     // A title played from here only moves to the front once the user leaves the
-    // tab, so that the selection does not jump
-    val titles = remember { context.watching.titles(context.settings.watchingDays) }
-    TitleGrid(titles, state, onOpen, message = if (titles.isEmpty()) R.string.not_watching else null)
+    // tab, so that the selection does not jump. Its season can change.
+    val opened = remember { context.watching.titles(context.settings.watchingDays) }
+    val titles = opened.map(context.watching::current)
+    TitleGrid(
+        titles, state, onOpen,
+        message = if (titles.isEmpty()) R.string.not_watching else null,
+        key = { it.seriesKey },
+        episode = { context.watching[it]?.episode },
+    )
 }
 
 @Composable
@@ -273,10 +279,12 @@ private fun TitleGrid(
     onOpen: (Title) -> Unit,
     @StringRes message: Int?,
     onRetry: (() -> Unit)? = null,
+    key: (Title) -> String = { it.id },
+    episode: (Title) -> Int? = { null }, // the one being watched
 ) {
     val favorites = LocalContext.current.favorites
     val showInfo = LocalContext.current.settings.showInfo
-    var selected by remember { mutableStateOf<Title?>(null) }
+    var selected by remember { mutableStateOf<String?>(null) } // its key
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = EDGE_Y - GAP).clipToBounds()) {
         val height = (maxHeight - GAP * (ROWS + 1)) / ROWS
         val nameHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() * 2 } + NAME_PADDING * 2
@@ -305,12 +313,13 @@ private fun TitleGrid(
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 verticalArrangement = Arrangement.spacedBy(GAP),
             ) {
-                items(titles, key = { it.id }) { title ->
+                items(titles, key = key) { title ->
                     TitleCard(
                         title,
                         title in favorites,
+                        episode(title),
                         onClick = { onOpen(title) },
-                        modifier = Modifier.height(height).onFocusChanged { if (it.isFocused) selected = title },
+                        modifier = Modifier.height(height).onFocusChanged { if (it.isFocused) selected = key(title) },
                     )
                 }
                 if (message != null) {
@@ -331,7 +340,7 @@ private fun TitleGrid(
                 }
             }
         }
-        val described = selected ?: titles.firstOrNull()
+        val described = titles.find { key(it) == selected } ?: titles.firstOrNull()
         if (showInfo && described != null) {
             InfoPanel(described, Modifier.fillMaxSize().padding(start = gridWidth + GAP, end = EDGE_X, top = GAP, bottom = GAP))
         }
@@ -339,7 +348,7 @@ private fun TitleGrid(
 }
 
 @Composable
-private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TitleCard(title: Title, isFavorite: Boolean, episode: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
@@ -374,7 +383,12 @@ private fun TitleCard(title: Title, isFavorite: Boolean, onClick: () -> Unit, mo
         // The season has its own line, as the end of a long name is cut
         val name = displayName(title.name)
         val series = if (title.season != null) name.substringBeforeLast(" - ") else name
-        val season = name.removePrefix(series).removePrefix(" - ")
+        val number = title.season
+        val season = if (episode != null && number != null) {
+            stringResource(R.string.season_and_episode, number, episode)
+        } else {
+            name.removePrefix(series).removePrefix(" - ")
+        }
         val lines = if (season.isEmpty()) 2 else 1
         Column(Modifier.padding(NAME_PADDING)) {
             CardText(series, lines)

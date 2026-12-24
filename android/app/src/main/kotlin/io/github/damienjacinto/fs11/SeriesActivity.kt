@@ -16,7 +16,9 @@ class SeriesActivity : ComponentActivity() {
         if (model.season == null) {
             val id = requireNotNull(intent.getStringExtra(EXTRA_ID))
             val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
-            model.open(Title(id, name, intent.getStringExtra(EXTRA_POSTER), isSeries = true))
+            val season = Title(id, name, intent.getStringExtra(EXTRA_POSTER), isSeries = true)
+            watching[season]?.version?.let { model.version = it }
+            model.open(season)
         }
         setContent {
             Fs11Theme {

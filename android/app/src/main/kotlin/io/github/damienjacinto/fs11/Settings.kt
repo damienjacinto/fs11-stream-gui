@@ -21,6 +21,10 @@ class Settings(private val saved: SharedPreferences) {
     var language by mutableStateOf(read(LANGUAGE, Language.AUTOMATIC))
         private set
 
+    /** The sound of the films. */
+    var audio by mutableStateOf(read(AUDIO, Audio.FRENCH))
+        private set
+
     /** How the lists are sorted until the user chooses otherwise. */
     var defaultOrder by mutableStateOf(read(DEFAULT_ORDER, Order.NEWEST))
         private set
@@ -44,6 +48,11 @@ class Settings(private val saved: SharedPreferences) {
     fun choose(value: Language) {
         language = value
         saved.edit { putString(LANGUAGE, value.name) }
+    }
+
+    fun choose(value: Audio) {
+        audio = value
+        saved.edit { putString(AUDIO, value.name) }
     }
 
     fun choose(value: Order) {
@@ -78,6 +87,7 @@ class Settings(private val saved: SharedPreferences) {
 
     private companion object {
         const val LANGUAGE = "language"
+        const val AUDIO = "audio"
         const val DEFAULT_ORDER = "default_order"
         const val FIRST_PLAYER = "first_player"
         const val BACKUP = "backup"

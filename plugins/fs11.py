@@ -61,6 +61,7 @@ from urllib.parse import parse_qsl, urlparse
 from streamlink.exceptions import NoStreamsError, StreamError
 from streamlink.plugin import Plugin, PluginError, pluginargument, pluginmatcher
 from streamlink.stream.hls import (
+    HLSPlaylist,
     HLSStream,
     HLSStreamWorker,
     HLSStreamWriter,
@@ -101,6 +102,11 @@ SIGN_PARAMS = ("s", "e")
     default="auto",
     help="Embed providers to try, in order and separated by commas (vidzy, uqload). Default: auto, all of them.",
 )
+@pluginargument(
+    "audio",
+    choices=["french", "original"],
+    help="Sound to play if the video has it. Default: the one in the language of the system.",
+)
 class Fs11(Plugin):
     """fs11.site film or series page: resolve the Vidzy HLS stream."""
 
@@ -138,14 +144,22 @@ class Fs11(Plugin):
             or self.match["id3"]
         )
         version = (self.options.get("version") or "default").lower()
+        audio = self.options.get("audio")
+        if audio and not self.session.options.get("hls-audio-select"):
+            # Read by AudioPlaylist
+            self.session.set_option("hls-audio-select", [AUDIO_CODES[audio]])
         provider_pref = (self.options.get("provider") or "auto").lower()
 
         # 1. Fetch the player API; series have no players there
         players = self._fetch_json(self.API_PATH, newsid).get("players") or {}
         if not players:
             players = self._get_episode_players(newsid, version)
-        elif self.options.get("episode") is not None:
-            self.logger.warning("Ignoring --fs11-episode: this title is a film")
+        else:
+            if self.options.get("episode") is not None:
+                self.logger.warning("Ignoring --fs11-episode: this title is a film")
+            if audio == "original" and version == "default":
+                # Some players have it as another video; the others as a sound track, or not at all
+                version = "vostfr"
 
         self.logger.debug(f"Players available: {list(players.keys())}")
 
@@ -172,10 +186,24 @@ class Fs11(Plugin):
                 continue
             if streams:
                 self.logger.info(f"Resolved streams via {provider}: {list(streams.keys())}")
+                if self.options.get("episode") is None:
+                    self._log_duration(streams)
                 return streams
 
         self.logger.error("No playable stream found on any provider")
         return None
+
+    def _log_duration(self, streams: dict):
+        """Log how long the video is: the GUI needs it to know if a film was finished."""
+        try:
+            stream = streams.get("best") or list(streams.values())[-1]
+            stream = getattr(stream, "substreams", [stream])[0]  # the picture, without the sound
+            args = {k: v for k, v in stream.args.items() if k != "url"}
+            playlist = self.session.http.get(stream.url, timeout=5, **args).text
+            seconds = sum(float(s) for s in re.findall(r"^#EXTINF:([\d.]+)", playlist, re.MULTILINE))
+            self.logger.info(f"Duration: {seconds:.0f} s")
+        except Exception as err:  # noqa: BLE001
+            self.logger.debug(f"Duration not known: {err}")
 
     def _fetch_json(self, path: str, newsid: str) -> dict:
         name = path.rsplit("/", 1)[-1]
@@ -273,7 +301,7 @@ class Fs11(Plugin):
             m = self.UQLOAD_SRC_RE.search(self._unpack(packed[1], int(packed[2]), packed[3].split("|")))
             if m:
                 self.logger.info(f"Uqload HLS master: {m[1]}")
-                return HLSStream.parse_variant_playlist(self.session, m[1], headers={"Referer": embed_url})
+                return AudioHLSStream.parse_variant_playlist(self.session, m[1], headers={"Referer": embed_url})
         self.logger.debug("No m3u8 found in Uqload embed")
         return None
 
@@ -294,7 +322,58 @@ class Fs11(Plugin):
         return re.sub(r"\b\w+\b", word, code)
 
 
-class VidzyM3U8Parser(M3U8Parser):
+AUDIO_CODES = {"french": "fs11-french", "original": "fs11-original"}
+
+# The names are like "VF", "VFF : French", "French (Canadien)", "VO" or "[Original]"
+ORIGINAL_NAME_RE = re.compile(r"\b(VO|original)\b", re.IGNORECASE)
+FRENCH_NAME_RE = re.compile(r"\b(VF[FQI]?|french|fran[cç]ais)\b", re.IGNORECASE)
+FRENCH_CODES = {"fr", "fre", "fra"}
+NO_LANGUAGE = {"", "und", "mul", "mis", "zxx"}
+
+
+def choose_audio(tracks: list, audio: str):
+    """The sound track to play, or None if the video does not have the one asked for."""
+
+    def language(track) -> str:
+        return (track.language or "").lower().split("-")[0]
+
+    def is_french(track) -> bool:
+        if language(track) in NO_LANGUAGE:
+            return bool(FRENCH_NAME_RE.search(track.name or ""))
+        return language(track) in FRENCH_CODES
+
+    if audio == "french":
+        found = [track for track in tracks if is_french(track)]
+    else:
+        found = [track for track in tracks if ORIGINAL_NAME_RE.search(track.name or "")]
+        # A track without a name or language could be anything
+        found = found or [track for track in tracks if language(track) not in NO_LANGUAGE and not is_french(track)]
+    return next((track for track in found if track.default), found[0] if found else None)
+
+
+class AudioPlaylist(HLSPlaylist):
+    """Playlist of one quality, that selects the sound asked for with --fs11-audio."""
+
+    def get_external_audio(self, *, codes, **kwargs):
+        audio = next((name for name, code in AUDIO_CODES.items() if code in codes), None)
+        if not audio:
+            return super().get_external_audio(codes=codes, **kwargs)
+        tracks = [media for media in self.media if media.type == "AUDIO"]
+        chosen = choose_audio(tracks, audio) or next((track for track in tracks if track.default), None)
+        chosen = chosen or (tracks[0] if tracks else None)
+        # Without an address, it is in the same file as the picture
+        return [chosen] if chosen and chosen.uri else []
+
+
+class AudioM3U8Parser(M3U8Parser):
+    __playlist__ = AudioPlaylist
+
+
+class AudioHLSStream(HLSStream):
+    __parser__ = AudioM3U8Parser
+
+
+class VidzyM3U8Parser(AudioM3U8Parser):
     """M3U8 parser that re-applies the master playlist's signing params.
 
     The master playlist URL carries ``?s=<TOK>&e=<EXP>``. Streamlink's stock
