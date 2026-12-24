@@ -54,6 +54,13 @@
     <string name="no_video">This video cannot be played at the moment.</string>
     <string name="site_error">The site is not answering. Check the internet connection.</string>
 
+    <string name="watching">Watching</string>
+    <string name="watching_hint">How long a film or a series stays in this tab after you last started it.</string>
+    <string name="not_watching">Nothing here yet. The films and series that you start to watch appear here.</string>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <string name="favorites">Favorites</string>
     <string name="favorite">Favorite</string>
     <string name="add_favorite">☆ Add to favorites</string>

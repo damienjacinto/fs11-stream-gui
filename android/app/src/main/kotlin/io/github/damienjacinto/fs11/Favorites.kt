@@ -39,23 +39,20 @@ class Favorites(private val settings: SharedPreferences) {
     }
 }
 
-internal fun writeTitles(titles: List<Title>): String = JSONArray(
-    titles.map { title ->
-        JSONObject()
-            .put("id", title.id)
-            .put("name", title.name)
-            .put("poster", title.poster.orEmpty())
-            .put("series", title.isSeries)
-    },
-).toString()
+internal fun Title.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("name", name)
+    .put("poster", poster.orEmpty())
+    .put("series", isSeries)
+
+internal fun JSONObject.toTitle() =
+    Title(getString("id"), optString("name"), optString("poster").ifEmpty { null }, optBoolean("series"))
+
+internal fun writeTitles(titles: List<Title>): String = JSONArray(titles.map { it.toJson() }).toString()
 
 internal fun readTitles(text: String?): List<Title> = try {
     val saved = JSONArray(text ?: "[]")
-    (0 until saved.length()).map { index ->
-        val title = saved.getJSONObject(index)
-        val poster = title.optString("poster").ifEmpty { null }
-        Title(title.getString("id"), title.optString("name"), poster, title.optBoolean("series"))
-    }
+    (0 until saved.length()).map { saved.getJSONObject(it).toTitle() }
 } catch (e: JSONException) {
     Log.e(TAG, "Favorites not read", e)
     emptyList()

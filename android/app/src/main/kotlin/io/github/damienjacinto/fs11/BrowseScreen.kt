@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
@@ -89,11 +90,12 @@ private enum class Section(@param:StringRes val label: Int, val category: Catego
     FILMS(R.string.films, Category.FILMS),
     SERIES(R.string.series, Category.SERIES),
     SEARCH(R.string.search, null),
+    WATCHING(R.string.watching, null),
     FAVORITES(R.string.favorites, null),
     SETTINGS(R.string.settings, null),
 }
 
-/** The lists of the site, the search, the favorites and the settings as tabs. */
+/** The lists of the site, the search, the titles being watched, the favorites and the settings as tabs. */
 @Composable
 fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) {
     var section by rememberSaveable { mutableStateOf(Section.FILMS) }
@@ -154,6 +156,7 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                             key(results) { SiteGrid(results, rememberLazyGridState(), R.string.no_results, onOpen) }
                         }
                     }
+                    Section.WATCHING -> WatchingGrid(state, onOpen)
                     Section.FAVORITES -> FavoritesGrid(state, onOpen)
                     Section.SETTINGS -> SettingsScreen(
                         onSiteChanged = model::reload,
@@ -217,6 +220,15 @@ internal val Order.label
         Order.MOST_WATCHED -> R.string.most_watched
         Order.A_TO_Z -> R.string.a_to_z
     }
+
+@Composable
+private fun WatchingGrid(state: LazyGridState, onOpen: (Title) -> Unit) {
+    val context = LocalContext.current
+    // A title played from here only moves to the front once the user leaves the
+    // tab, so that the selection does not jump
+    val titles = remember { context.watching.titles(context.settings.watchingDays) }
+    TitleGrid(titles, state, onOpen, message = if (titles.isEmpty()) R.string.not_watching else null)
+}
 
 @Composable
 private fun FavoritesGrid(state: LazyGridState, onOpen: (Title) -> Unit) {
@@ -283,7 +295,12 @@ private fun TitleGrid(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = state,
-                modifier = Modifier.width(gridWidth).requiredHeight(maxHeight + hidden * 2).focusRestorer(),
+                modifier = Modifier
+                    .width(gridWidth)
+                    .requiredHeight(maxHeight + hidden * 2)
+                    // Right of the last title of a short row, the tabs would be next
+                    .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }
+                    .focusRestorer(),
                 contentPadding = PaddingValues(EDGE_X, margin, if (showInfo) GAP else EDGE_X, margin),
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 verticalArrangement = Arrangement.spacedBy(GAP),

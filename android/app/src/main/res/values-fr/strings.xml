@@ -53,6 +53,14 @@
     <string name="no_video">Cette vidéo ne peut pas être lue pour le moment.</string>
     <string name="site_error">Le site ne répond pas. Vérifie la connexion internet.</string>
 
+    <string name="watching">Reprendre</string>
+    <string name="watching_hint">Durée pendant laquelle un film ou une série reste dans cet onglet après son dernier lancement.</string>
+    <string name="not_watching">Rien pour le moment. Les films et séries que vous commencez à regarder apparaissent ici.</string>
+    <plurals name="days">
+        <item quantity="one">%d jour</item>
+        <item quantity="many">%d jours</item>
+        <item quantity="other">%d jours</item>
+    </plurals>
     <string name="favorites">Favoris</string>
     <string name="favorite">Favori</string>
     <string name="add_favorite">☆ Ajouter aux favoris</string>
