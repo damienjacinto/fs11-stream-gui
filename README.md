@@ -173,9 +173,10 @@ npx nw gui/
   selected one on the right
 - **Click a film** → `streamlink --plugin-dir <plugins> fs11://<domain>/<id> best` → VLC opens
 - **Click a series** → pick a season, a version (VF/VOSTFR) and an episode → VLC opens
-- **Watching**: the films and series whose video you started in the last 15 days, the last one
-  first. A series opens at the season and episode you played last. *Settings* can change that to 5 or 30 days. An unfinished film can be resumed where it
-  was stopped, if the app stayed open while it played in VLC
+- **Watching**: the films and series whose video you started in the last 15 days (or 5 or
+  30, in *Settings*), the last one first. A series opens at the season and episode you played
+  last. An unfinished film can be resumed where it was stopped, if the app stayed open while it
+  played in VLC
 - **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
   series, each season is a favorite of its own. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
