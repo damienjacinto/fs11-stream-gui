@@ -37,6 +37,10 @@ class Settings(private val saved: SharedPreferences) {
     var showInfo by mutableStateOf(saved.getBoolean(SHOW_INFO, false))
         private set
 
+    /** How long a title stays in the ones being watched. */
+    var watchingDays by mutableStateOf(saved.getInt(WATCHING_DAYS, Watching.DEFAULT_DAYS))
+        private set
+
     fun choose(value: Language) {
         language = value
         saved.edit { putString(LANGUAGE, value.name) }
@@ -62,6 +66,11 @@ class Settings(private val saved: SharedPreferences) {
         saved.edit { putBoolean(SHOW_INFO, value) }
     }
 
+    fun chooseWatchingDays(value: Int) {
+        watchingDays = value
+        saved.edit { putInt(WATCHING_DAYS, value) }
+    }
+
     private inline fun <reified T : Enum<T>> read(key: String, default: T): T {
         val name = saved.getString(key, null)
         return enumValues<T>().find { it.name == name } ?: default
@@ -73,6 +82,7 @@ class Settings(private val saved: SharedPreferences) {
         const val FIRST_PLAYER = "first_player"
         const val BACKUP = "backup"
         const val SHOW_INFO = "show_info"
+        const val WATCHING_DAYS = "watching_days"
     }
 }
 

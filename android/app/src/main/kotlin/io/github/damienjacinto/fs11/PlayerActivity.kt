@@ -273,6 +273,7 @@ class PlayerActivity : ComponentActivity() {
                 // Also called after a skip or a change of quality
                 if (firstImageAt != null) return
                 firstImageAt = SystemClock.elapsedRealtime()
+                watching.add(title)
                 if (position != C.TIME_UNSET && position > 0) showTime(getString(R.string.resuming, time(position)))
             }
 

@@ -53,6 +53,7 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
     val on = stringResource(R.string.on)
     val off = stringResource(R.string.off)
     val orders = Order.entries.associateWith { stringResource(it.label) }
+    val days = Watching.DAYS.associateWith { pluralStringResource(R.plurals.days, it, it) }
     val backup = remember { FocusRequester() }
     Column(
         Modifier
@@ -74,6 +75,10 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onDefaultOrder: (Order) -> Unit) {
         Setting(R.string.info) {
             Choice(listOf(true, false), settings.showInfo, label = { if (it) on else off }, onSelect = settings::chooseInfo)
             Hint(stringResource(R.string.info_hint))
+        }
+        Setting(R.string.watching) {
+            Choice(Watching.DAYS, settings.watchingDays, label = days::getValue, onSelect = settings::chooseWatchingDays)
+            Hint(stringResource(R.string.watching_hint))
         }
         Setting(R.string.first_player) {
             Choice(Provider.entries, settings.firstPlayer, label = { it.label }, onSelect = settings::choose)

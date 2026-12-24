@@ -311,6 +311,7 @@
     <h1>FS11 Stream</h1>
     <button class="nav-btn cat-btn active" data-cat="films" data-i18n="films">Films</button>
     <button class="nav-btn cat-btn" data-cat="s-tv" data-i18n="series">Series</button>
+    <button class="nav-btn cat-btn" data-cat="watching" data-i18n="watching">Watching</button>
     <button class="nav-btn cat-btn" data-cat="favorites" data-i18n="favorites">Favorites</button>
     <input id="search-box" type="text" data-i18n-placeholder="searchPlaceholder">
     <button id="tv-btn" class="nav-btn" aria-pressed="false" data-i18n="tvMode" data-i18n-title="tvModeKeys">TV mode</button>
@@ -657,10 +658,12 @@
     // --- Favorites ---------------------------------------------------------
     // Cards kept in the settings, the latest one first. Each season of a series
     // is a card of its own, as in the site's lists.
-    let favorites = readFavorites(settings.favorites);
+    let favorites = readCards(settings.favorites);
     let showingFavorites = false; // whether they are the list on screen
+    let showingWatched = false; // the same for the titles being watched
 
-    function readFavorites(saved) {
+    // `at` is only known for the titles being watched
+    function readCards(saved) {
       const cards = [];
       for (const card of Array.isArray(saved) ? saved : []) {
         const id = String((card && card.id) || "");
@@ -670,9 +673,14 @@
           title: String(card.title || ""),
           poster: /^https:\/\//.test(card.poster) ? card.poster : "",
           series: card.series === true,
+          ...(Number.isFinite(card.at) && { at: card.at }),
         });
       }
       return cards;
+    }
+
+    function savedCard({ id, title, poster, series }) {
+      return { id, title, poster: poster || "", series: Boolean(series) };
     }
 
     function isFavorite(card) {
@@ -682,7 +690,7 @@
     function toggleFavorite(card) {
       const add = !isFavorite(card);
       favorites = favorites.filter(({ id }) => id !== card.id);
-      if (add) favorites.unshift({ id: card.id, title: card.title, poster: card.poster || "", series: Boolean(card.series) });
+      if (add) favorites.unshift(savedCard(card));
       log("INFO", `Favorite ${add ? "added" : "removed"}: ${card.id}`);
       setStatus(t(add ? "favoriteAdded" : "favoriteRemoved", { title: displayTitle(card.title) }), "success");
       saveSetting("favorites", favorites); // after it, to leave its error on screen
@@ -712,18 +720,51 @@
 
     // Show the favorites in the grid, keeping the scroll position and the focus
     function renderFavorites() {
+      renderSaved(favorites, "noFavorites");
+    }
+
+    function renderSaved(cards, emptyMessage) {
       const top = gridEl.scrollTop;
       const index = [...gridEl.children].indexOf(document.activeElement);
       gridEl.innerHTML = "";
-      if (favorites.length) {
-        appendCards(favorites);
+      if (cards.length) {
+        appendCards(cards);
       } else {
         selectInfo(null);
-        gridEl.innerHTML = '<div class="loading" data-i18n="noFavorites"></div>';
+        gridEl.innerHTML = '<div class="loading"></div>';
+        gridEl.firstChild.dataset.i18n = emptyMessage;
         translate(gridEl);
       }
       gridEl.scrollTop = top;
-      if (index >= 0) focusEl(gridEl.querySelectorAll(".card")[Math.min(index, favorites.length - 1)]) || focusHeader();
+      if (index >= 0) focusEl(gridEl.querySelectorAll(".card")[Math.min(index, cards.length - 1)]) || focusHeader();
+    }
+
+    // --- Watching ------------------------------------------------------------
+    // The films and seasons whose video was started, the last one first, with
+    // the time. Kept for the longest choice of the settings, so that choosing a
+    // longer time brings titles back.
+    const WATCHING_DAYS = [5, 15, 30];
+    let watchingDays = WATCHING_DAYS.includes(settings.watchingDays) ? settings.watchingDays : 15;
+    let watched = readCards(settings.watching).filter(({ at }) => at);
+
+    function watchedSince(days) {
+      return watched.filter(({ at }) => Date.now() - at < days * 24 * 3600 * 1000);
+    }
+
+    // On screen, the list only changes the next time it is opened, so that the
+    // selection does not jump
+    function addWatched(card) {
+      watched = watchedSince(Math.max(...WATCHING_DAYS)).filter(({ id }) => id !== card.id);
+      watched.unshift({ ...savedCard(card), at: Date.now() });
+      log("INFO", `Watching: ${card.id}`);
+      saveSetting("watching", watched);
+    }
+
+    function setWatchingDays(days) {
+      watchingDays = days;
+      log("INFO", `Watching: ${days} days`);
+      saveSetting("watchingDays", days);
+      if (showingWatched) loadCategory("watching", { keepPicker: true });
     }
 
     // The genres of the site's menus, with the names of their lists of films
@@ -1218,7 +1259,15 @@
       if (!keepPicker) closePicker();
       log("INFO", `loadCategory(${cat})`);
       showingFavorites = cat === "favorites";
-      sortEl.hidden = showingFavorites;
+      showingWatched = cat === "watching";
+      sortEl.hidden = showingFavorites || showingWatched;
+      if (showingWatched) {
+        const cards = watchedSince(watchingDays);
+        gridEl.scrollTop = 0;
+        renderSaved(cards, "notWatching");
+        setStatus(t("watchingCount", { count: cards.length }), "success");
+        return;
+      }
       if (showingFavorites) {
         gridEl.scrollTop = 0;
         renderFavorites();
@@ -1495,6 +1544,9 @@
               <button type="button" class="nav-btn" data-info="false" data-i18n="playerOff"></button>
             </div>
             <div class="note" data-i18n="infoHelp"></div>
+            <label data-i18n="watching"></label>
+            <div class="versions" id="watching-days"></div>
+            <div class="note" data-i18n="watchingHelp"></div>
             <label for="domain-input" data-i18n="domainLabel"></label>
             <input id="domain-input" type="text" spellcheck="false" autocomplete="off">
             <div class="note" id="domain-note" role="status"></div>
@@ -1591,6 +1643,7 @@
           showNote();
           showDataFolder();
           showFavorites();
+          showDays();
         });
         languagesEl.appendChild(button);
       }
@@ -1610,6 +1663,25 @@
         });
         ordersEl.appendChild(button);
       }
+
+      const daysEl = form.querySelector("#watching-days");
+      const showDays = () => {
+        daysEl.textContent = "";
+        for (const days of WATCHING_DAYS) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "nav-btn";
+          button.textContent = t("days", { count: days });
+          button.classList.toggle("active", days === watchingDays);
+          button.addEventListener("click", () => {
+            if (days === watchingDays) return;
+            setWatchingDays(days);
+            for (const other of daysEl.children) other.classList.toggle("active", other === button);
+          });
+          daysEl.appendChild(button);
+        }
+      };
+      showDays();
 
       const infoButtons = form.querySelectorAll("#info-choice button");
       const markInfo = () => {
@@ -2153,7 +2225,7 @@
         log("INFO", `launchStream: ${key} is already starting`);
         return;
       }
-      launch = { key, starting: true };
+      launch = { key, starting: true, card };
       // The fs11 scheme makes the plugin accept any domain
       const url = `fs11://${siteDomain()}/${card.id}`;
       log("INFO", `launchStream: ${url} | plugin-dir=${PLUGIN_DIR}`);
@@ -2215,6 +2287,7 @@
         current.starting = false;
         const player = usedPlayer(readOutput());
         log("INFO", `Playing with ${player || "?"}`);
+        addWatched(current.card);
         // Say so when it is not the usual player
         const backup = player && player !== enabledPlayers()[0] ? ` (${PLAYER_NAMES[player]})` : "";
         show(t("playing", { title: label }) + backup, "success");
@@ -2354,6 +2427,7 @@
       const load = ++currentLoad;
       list = null;
       showingFavorites = false;
+      showingWatched = false;
       sortEl.hidden = true;
       closePicker();
       showLoading();
