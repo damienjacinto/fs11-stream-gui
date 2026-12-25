@@ -167,7 +167,7 @@ npx nw gui/
 ```
 
 - **Categories**: Films, Séries, sorted by newest, top rated, most watched or name, and
-  filtered by genre. *Settings* has the order to start with
+  filtered by genre, or by country for the films. *Settings* has the order to start with
 - **Search**: type to search fs11.site
 - **Film and series info**: an option of *Settings* that shows 5 titles per row, and details of the
   selected one on the right
@@ -186,14 +186,18 @@ npx nw gui/
 - **Settings**: the language (English by default, or French) and the site's domain. By default it is the one announced on
   [fstream.info](https://fstream.info/), read at each start. *Refresh* reads it again, and
   entering another domain replaces it (it is then no longer read at start)
+- **Profiles**: the round button at the top right switches to another profile or adds one, and
+  *Settings* changes the name or the icon of the current one, or deletes it. The 20 icons are
+  drawn by `scripts/profile-icons.js`. Each has its own settings, favorites, *Watching* list and positions to resume.
+  Only the site's domain and the data folder are shared
 - **Audio**: films play in French, or in their original version if chosen in *Settings*, when they
   have it. Series follow the version chosen above the episodes
-- **Players**: videos play from Vidzy, then from Uqload if that fails. The *Players* tab of the
+- **Players**: videos play from Vidzy, then from Uqload if that fails. The *Playback* section of the
   settings changes the order or turns one off
 - **Files**: settings, logs and the browser profile are all in one `fs11-data` folder next to
   the app (at the root of the repo when run from source). *Settings* can put that folder
   somewhere else; the app then restarts, and only that choice stays in the default one
-- **Logs**: the *Logs* tab of the settings shows the app's log as it is written, with an
+- **Logs**: the *Logs* section of the settings shows the app's log as it is written, with an
   errors-only filter and a copy button
 - **Translations**: every text is in `gui/messages.js`; a language is one more block there
 - **Video server not answering**: the app retries twice, then says what went wrong
@@ -208,13 +212,16 @@ Streamlink nor VLC: it finds the video itself and plays it with Media3. It has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload if that fails.
 
 The films and series can be sorted by newest, top rated, most watched or name, with the row above the
-posters, and filtered by genre.
+posters, and filtered by genre, or by country for the films.
 
 In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
 audio and subtitles. An unfinished video resumes where it was left.
 
 *Watching* lists the films and series started in the last 15 days, or 5 or 30 as chosen in the settings. A
 series opens at the season and episode played last.
+
+The round button at the top right switches to another profile or adds one. Each has its own settings, favorites, *Watching* list and positions to
+resume; only the site address is shared.
 
 The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the audio of the films, the
 default order, an option to show details of the selected title, the player to try first, the automatic backup, the site address and a reset of the favorites. Favorites

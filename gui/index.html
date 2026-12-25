@@ -203,47 +203,111 @@
     }
     #picker .episodes { overflow-y: auto; display: flex; flex-direction: column; gap: 0.375rem; }
     #picker .episode { text-align: left; padding: 0.625rem 0.875rem; flex-shrink: 0; }
-    #picker .genres { flex-wrap: wrap; overflow-y: auto; padding: 0.375rem; margin: -0.375rem; }
+    #picker .filters { flex-wrap: wrap; overflow-y: auto; padding: 0.375rem; margin: -0.375rem; }
     #genre-btn { margin-left: 1rem; }
+    .avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: 1.375rem;
+      height: 1.375rem;
+      border-radius: 50%;
+      background: #0f3460 center / cover;
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    #profile-btn { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; flex-shrink: 0; }
+    #profile-btn .avatar { width: 2rem; height: 2rem; font-size: 0.9375rem; }
+    #profile-btn:hover .avatar { filter: brightness(1.2); }
+    /* The profiles fill the window */
+    #picker.full { background: #1a1a2e; flex-direction: column; gap: 2.5rem; }
+    #picker.full h2 { flex: none; font-size: 2rem; }
+    #picker .who { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem; overflow-y: auto; padding: 0.75rem; }
+    #picker .who button {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      width: 8.5rem;
+      border: 0;
+      background: none;
+      color: #9bb;
+      font: inherit;
+      cursor: pointer;
+    }
+    #picker .who .avatar { width: 7rem; height: 7rem; font-size: 3rem; }
+    #picker .who .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #picker .who button.active { color: #fff; font-weight: 700; }
+    #picker .who button:hover, #picker .who button:focus-visible { color: #fff; }
+    #picker .new-profile { display: flex; gap: 0.5rem; }
+    #picker.full input { width: 22rem; max-width: 100%; }
+    #picker .icon-choice { display: grid; grid-template-columns: repeat(10, auto); justify-content: start; gap: 0.625rem; }
+    #picker .icon-choice button { position: relative; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+    #picker .icon-choice .avatar { width: 2.625rem; height: 2.625rem; opacity: 0.4; }
+    #picker .icon-choice button:hover .avatar, #picker .icon-choice button:focus-visible .avatar, #picker .icon-choice .active .avatar { opacity: 1; }
+    #picker .icon-choice .active::after {
+      content: "";
+      position: absolute;
+      right: -0.4375rem;
+      bottom: -0.4375rem;
+      width: 1.125rem;
+      height: 1.125rem;
+      border: 0.125rem solid #1a1a2e;
+      border-radius: 50%;
+      background: #e94560 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5 10 16.5 18 8'/%3E%3C/svg%3E") center / contain;
+    }
+    #picker .icon-choice .active .avatar { box-shadow: 0 0 0 0.1875rem #1a1a2e, 0 0 0 0.375rem #e94560; }
+    #picker.full .icon-choice { gap: 0.875rem; }
+    #picker.full .icon-choice .avatar { width: 3.5rem; height: 3.5rem; }
     /* Settings share the picker's overlay */
     /* Same size on every tab, so that switching does not move anything */
-    #picker form { max-width: 45rem; height: min(100%, 36rem); }
+    #picker form.panel { max-width: 52rem; height: min(100%, 38rem); }
+    #picker .body { display: flex; flex: 1; gap: 1rem; min-height: 0; }
     #picker .tabs {
       display: flex;
+      flex-direction: column;
       flex-shrink: 0;
-      gap: 1.5rem;
-      margin: 0 -1rem;
-      padding: 0 1rem;
-      border-bottom: 1px solid #0f3460;
+      gap: 0.25rem;
+      width: 10.5rem;
     }
     #picker .tabs button {
-      margin-bottom: -1px; /* the underline covers the divider */
-      padding: 0.5rem 0.125rem;
+      padding: 0.625rem 0.875rem;
       border: 0;
-      border-bottom: 0.1875rem solid transparent;
+      border-radius: 0.375rem;
       background: none;
       color: #9bb;
       font: inherit;
       font-size: 0.9375rem;
+      text-align: left;
       cursor: pointer;
     }
     #picker .tabs button:hover { color: #eee; }
-    #picker .tabs button.active { color: #fff; font-weight: 600; border-bottom-color: #e94560; }
+    #picker .tabs button.active { color: #fff; font-weight: 600; background: #0f3460; }
     #picker .tab {
       display: flex;
       flex: 1;
       flex-direction: column;
-      gap: 0.75rem;
+      gap: 1.5rem;
+      min-width: 0;
       min-height: 0;
       overflow-y: auto;
-      padding: 0.375rem;
-      margin: -0.375rem; /* the padding is only room for the focus outline */
+      padding: 1rem;
+      border-radius: 0.5rem;
+      background: #131a33;
     }
     #picker .tab > * { flex-shrink: 0; }
+    #picker .tab[data-tab="logs"] { gap: 0.75rem; }
+    #picker .setting { display: flex; flex-direction: column; gap: 0.5rem; }
+    #picker .setting label, #picker .setting .label { font-size: 0.9375rem; font-weight: 600; }
+    #picker .setting .versions { flex-wrap: wrap; }
+    #picker .field { display: flex; gap: 0.5rem; }
+    #picker .field input { flex: 1; min-width: 0; }
     #picker .actions.save { margin-top: auto; justify-content: flex-end; } /* bottom right */
     #picker .tab[hidden] { display: none; }
-    #picker .favorites { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; }
-    #picker .favorites .text { flex: 1; font-size: 0.875rem; }
+    #picker .confirm { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; }
+    #picker .confirm .text { flex: 1; font-size: 0.8125rem; color: #9bb; }
     #picker .list { display: flex; flex-direction: column; gap: 0.5rem; }
     #picker .player { display: flex; align-items: center; gap: 0.5rem; }
     #picker .player .name { flex: 1; font-size: 0.9375rem; }
@@ -276,7 +340,7 @@
       color: #eee;
       font-size: 0.875rem;
     }
-    #picker .note { font-size: 0.8125rem; color: #9bb; }
+    #picker .note { font-size: 0.8125rem; color: #9bb; overflow-wrap: anywhere; }
     #picker .note.error { color: #ff6b6b; }
     #picker .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     /* Keyboard / remote focus: must be obvious from across a room */
@@ -287,6 +351,8 @@
       box-shadow: 0 0 1.25rem rgba(233, 69, 96, 0.8);
       z-index: 1;
     }
+    #profile-btn:focus-visible, #picker .who button:focus-visible, #picker .icon-choice button:focus-visible { outline: none; }
+    #profile-btn:focus-visible .avatar, #picker .who button:focus-visible .avatar, #picker .icon-choice button:focus-visible .avatar { outline: 0.1875rem solid #fff; outline-offset: 0.1875rem; }
     .card, .retry { scroll-margin: 1.5rem; }
     #picker .episode.watched::before { content: "▶"; margin-right: 0.5rem; color: #e94560; }
     #picker .episodes { padding: 0.375rem; } /* room for the focus outline */
@@ -302,8 +368,8 @@
     html.tv .card .meta.watched { display: block; font-size: 0.875rem; }
     html.tv .nav-btn, html.tv #search-box, html.tv #picker input { font-size: 1.125rem; }
     html.tv #picker .panel { max-width: 45rem; }
-    html.tv #picker form { max-width: 60rem; height: min(100%, 42rem); }
-    html.tv #picker .tabs button { font-size: 1.25rem; }
+    html.tv #picker form.panel { max-width: 64rem; height: min(100%, 42rem); }
+    html.tv #picker .tabs button { font-size: 1.125rem; }
     html.tv #picker .log { font-size: 0.875rem; }
     @keyframes spin { to { transform: rotate(360deg); } }
   </style>
@@ -318,6 +384,7 @@
     <input id="search-box" type="text" data-i18n-placeholder="searchPlaceholder">
     <button id="tv-btn" class="nav-btn" aria-pressed="false" data-i18n="tvMode" data-i18n-title="tvModeKeys">TV mode</button>
     <button id="settings-btn" class="nav-btn" data-i18n="settings">Settings</button>
+    <button id="profile-btn" ></button>
   </header>
   <div id="sort" hidden>
     <span data-i18n="sortBy">Sort by</span>
@@ -326,6 +393,8 @@
     <button class="nav-btn" data-order="mostWatched" data-i18n="mostWatched">Most watched</button>
     <button class="nav-btn" data-order="aToZ" data-i18n="aToZ">A to Z</button>
     <button id="genre-btn" class="nav-btn"></button>
+    <button id="country-btn" class="nav-btn"></button>
+    <button id="reset-filter-btn" class="nav-btn" data-i18n="resetFilter" hidden>Reset filter</button>
   </div>
   <div id="lists">
     <div id="grid"></div>
@@ -499,11 +568,73 @@
     nw.Window.get().show(); // hidden until now, see package.json
 
     // Settings that follow the data folder
-    const settings = readSettings(DATA_DIR);
-    function saveSetting(key, value) {
-      settings[key] = value;
+    const shared = readSettings(DATA_DIR);
+
+    // --- Profiles ----------------------------------------------------------
+    // Each profile, { id, name, icon, settings }, has settings of its own, with
+    // its favorites and what it watched. All profiles are in the same file, with
+    // the few settings that they share.
+    const SHARED_SETTINGS = ["dataFolder", "defaultDomain", "domainOverride"];
+    // Drawn by scripts/profile-icons.js, in the icons folder
+    const PROFILE_ICONS = [
+      "fox", "panda", "robot", "astronaut", "cat", "ninja", "alien",
+      "ghost", "monster", "unicorn", "dinosaur", "shark", "owl", "penguin",
+      "lion", "pirate", "wizard", "popcorn", "frog", "octopus",
+    ];
+    shared.profiles = readProfiles();
+    let profile = shared.profiles.find(({ id }) => id === shared.profile) || shared.profiles[0];
+    let settings = profile.settings;
+    shared.profile = profile.id;
+
+    function readProfiles() {
+      const list = [];
+      for (const saved of Array.isArray(shared.profiles) ? shared.profiles : []) {
+        const id = saved && saved.id;
+        if (!Number.isInteger(id) || list.some((other) => other.id === id)) continue;
+        list.push({
+          id,
+          name: String(saved.name || ""),
+          icon: PROFILE_ICONS.includes(saved.icon) ? saved.icon : PROFILE_ICONS[0],
+          settings: saved.settings && typeof saved.settings === "object" ? saved.settings : {},
+        });
+      }
+      if (list.length) return list;
+      // The first one gets what was saved before there were profiles
+      const first = { id: 1, name: "", icon: PROFILE_ICONS[0], settings: {} };
+      for (const key of Object.keys(shared)) {
+        if (SHARED_SETTINGS.includes(key)) continue;
+        first.settings[key] = shared[key];
+        delete shared[key];
+      }
+      return [first];
+    }
+
+    // Do something, such as saving a position, for a profile that may no longer
+    // be the current one: its video goes on after a change of profile
+    function forProfile(owner, action) {
+      if (owner === profile) {
+        action();
+        return;
+      }
+      if (!shared.profiles.includes(owner)) return; // deleted since
+      const current = { profile, settings, watched, showingWatched };
+      [profile, settings, showingWatched] = [owner, owner.settings, false];
+      watched = readWatched();
       try {
-        writeSettings(DATA_DIR, settings);
+        action();
+      } finally {
+        ({ profile, settings, watched, showingWatched } = current);
+      }
+    }
+
+    function saveSetting(key, value) {
+      (SHARED_SETTINGS.includes(key) ? shared : settings)[key] = value;
+      saveSettings();
+    }
+
+    function saveSettings() {
+      try {
+        writeSettings(DATA_DIR, shared);
       } catch (err) {
         log("ERROR", `Cannot save settings: ${err.message}`);
         setStatus(t("settingsNotSaved", { error: err.message }), "error");
@@ -513,7 +644,8 @@
     // --- Language ----------------------------------------------------------
     // Texts are in messages.js. Elements with data-i18n (or -placeholder or
     // -title) get theirs from translate(), also when the language changes.
-    let language = Object.hasOwn(MESSAGES, settings.language) ? settings.language : "en";
+    const readLanguage = () => (Object.hasOwn(MESSAGES, settings.language) ? settings.language : "en");
+    let language = readLanguage();
 
     function t(key, values = {}) {
       const text = MESSAGES[language][key] || MESSAGES.en[key] || key;
@@ -540,7 +672,8 @@
       document.documentElement.lang = code;
       translate(document);
       renderInfo();
-      showGenre();
+      showFilters();
+      showProfile();
       setStatus(t("languageChanged"), "success");
     }
 
@@ -602,9 +735,9 @@
     // The site changes domain now and then and announces the current one on
     // DOMAIN_SOURCE. That is the default, unless the user sets another domain.
     const DOMAIN_SOURCE = "https://fstream.info/";
-    let domainOverride = parseDomain(String(settings.domainOverride || ""));
+    let domainOverride = parseDomain(String(shared.domainOverride || ""));
     // Last one announced, for when DOMAIN_SOURCE cannot be reached
-    let defaultDomain = parseDomain(String(settings.defaultDomain || "")) || "fs11.site";
+    let defaultDomain = parseDomain(String(shared.defaultDomain || "")) || "fs11.site";
 
     // The host name in a domain or URL, or null if there is no valid one.
     function parseDomain(text) {
@@ -749,17 +882,23 @@
     }
 
     // The sound of the films, "french" or "original"
-    let audio = settings.audio === "original" ? "original" : "french";
+    const readAudio = () => (settings.audio === "original" ? "original" : "french");
+    let audio = readAudio();
 
     // --- Watching ------------------------------------------------------------
     // The films and series whose video was started, the last one first, with the
     // time. A series is at the last season watched. Kept for the longest choice of
     // the settings, so that choosing a longer time brings titles back.
     const WATCHING_DAYS = [5, 15, 30];
-    let watchingDays = WATCHING_DAYS.includes(settings.watchingDays) ? settings.watchingDays : 15;
-    let watched = readCards(settings.watching).filter(({ at }) => at);
-    // The first versions kept each season
-    watched = watched.filter((card, i) => watched.findIndex((other) => seriesKey(other) === seriesKey(card)) === i);
+    const readWatchingDays = () => (WATCHING_DAYS.includes(settings.watchingDays) ? settings.watchingDays : 15);
+    let watchingDays = readWatchingDays();
+    let watched = readWatched();
+
+    function readWatched() {
+      const cards = readCards(settings.watching).filter(({ at }) => at);
+      // The first versions kept each season
+      return cards.filter((card, i) => cards.findIndex((other) => seriesKey(other) === seriesKey(card)) === i);
+    }
 
     // The same for all the seasons of a series, which the site only links by
     // their names
@@ -783,7 +922,6 @@
       Object.assign(entry, savedCard(card), { at: Date.now() }, episode && { episode: episode.number, version: episode.version });
       watched = [entry, ...watchedSince(Math.max(...WATCHING_DAYS)).filter((other) => other !== entry)];
       if (el) fillCard(el, entry);
-      markWatchedEpisode();
       log("INFO", `Watching: ${card.id}${episode ? ` episode ${episode.number}` : ""}`);
       saveSetting("watching", watched);
     }
@@ -848,20 +986,47 @@
       war: ["guerres", null],
       western: ["westerns", "western-series-"],
     };
-    const chosenGenres = {}; // by category, until the app is closed
+    // The countries of the site's menus, which are the original language of the
+    // films. Series have none.
+    const COUNTRIES = {
+      english: "Anglais",
+      french: "Français",
+      spanish: "Espagnol",
+      japanese: "Japonais",
+      german: "Allemand",
+      italian: "Italien",
+      korean: "Coréen",
+      chinese: "Chinois",
+      russian: "Russe",
+      dutch: "Néerlandais",
+      norwegian: "Norvégien",
+      portuguese: "Portugais",
+      danish: "Danois",
+      polish: "Polonais",
+      indian: "Hindi",
+      swedish: "Suédois",
+      thai: "Thaï",
+      turkish: "Turc",
+      arabic: "Arabe",
+    };
+    // A genre or a country by category, until the app is closed: the site only
+    // takes one at a time
+    const chosenFilters = {};
 
     function genreSlug(genre, cat) {
       return GENRES[genre][cat === SERIES_CATEGORY ? 1 : 0];
     }
 
-    // The only genre that is not a category for the site
-    const isFieldGenre = (genre) => genre === "liveShows";
+    // The countries, and the only genre that is not a category for the site
+    const isField = (filter) => filter === "liveShows" || Object.hasOwn(COUNTRIES, filter);
 
     // The categories are named as in the site's addresses
-    function categoryPageUrl(cat, page, genre) {
+    function categoryPageUrl(cat, page, filter) {
       const start = page > 1 ? `cstart=${page}&` : "";
-      const slug = genre ? genreSlug(genre, cat) : cat;
-      return siteUrl(`/index.php?${start}${isFieldGenre(genre) ? "do=xfsearch&xfname=genre-1&xf=" : "do=cat&category="}${slug}`);
+      const country = COUNTRIES[filter];
+      if (country) return siteUrl(`/index.php?${start}do=xfsearch&xfname=lang&xf=${encodeURIComponent(country)}`);
+      const slug = filter ? genreSlug(filter, cat) : cat;
+      return siteUrl(`/index.php?${start}${isField(filter) ? "do=xfsearch&xfname=genre-1&xf=" : "do=cat&category="}${slug}`);
     }
 
     // The orders of the categories, by the names the site gives them; newest
@@ -872,15 +1037,16 @@
       mostWatched: ["news_read", "desc"],
       aToZ: ["title", "asc"],
     };
-    let defaultOrder = Object.hasOwn(ORDERS, settings.defaultOrder) ? settings.defaultOrder : "newest";
+    const readDefaultOrder = () => (Object.hasOwn(ORDERS, settings.defaultOrder) ? settings.defaultOrder : "newest");
+    let defaultOrder = readDefaultOrder();
     let chosenOrders = {}; // by category, until the app is closed
     const sortEl = document.getElementById("sort");
 
     // The site remembers the order for the session; without one, each page needs it
-    function fetchCategoryPage(cat, page, order, genre) {
+    function fetchCategoryPage(cat, page, order, filter) {
       const sort = ORDERS[order];
-      const kind = isFieldGenre(genre) ? "xfsearch" : "cat";
-      return fetchHtml(categoryPageUrl(cat, page, genre), {
+      const kind = isField(filter) ? "xfsearch" : "cat";
+      return fetchHtml(categoryPageUrl(cat, page, filter), {
         form: sort && {
           dlenewssortby: sort[0],
           dledirection: sort[1],
@@ -1338,16 +1504,16 @@
         return;
       }
       const order = chosenOrders[cat] || defaultOrder;
-      const genre = chosenGenres[cat];
-      showGenre();
+      const filter = chosenFilters[cat];
+      showFilters();
       for (const btn of sortEl.querySelectorAll("[data-order]")) btn.classList.toggle("active", btn.dataset.order === order);
       showLoading();
       setStatus(t("loadingCategory"));
       try {
         await domainReady;
         if (load !== currentLoad) return;
-        log("INFO", `Fetching: ${categoryPageUrl(cat, 1, genre)} by ${order}`);
-        const html = await fetchCategoryPage(cat, 1, order, genre);
+        log("INFO", `Fetching: ${categoryPageUrl(cat, 1, filter)} by ${order}`);
+        const html = await fetchCategoryPage(cat, 1, order, filter);
         if (load !== currentLoad) return;
         log("INFO", `Fetched ${html.length} bytes`);
         const series = cat === SERIES_CATEGORY;
@@ -1365,7 +1531,7 @@
         startList(
           { cards, hasMore: hasLaterPage(html, 1) },
           async (page) => {
-            const pageHtml = await fetchCategoryPage(cat, page, order, genre);
+            const pageHtml = await fetchCategoryPage(cat, page, order, filter);
             return { cards: parseCards(pageHtml, series), hasMore: hasLaterPage(pageHtml, page) };
           },
           (count) => t("itemsLoaded", { count }),
@@ -1390,6 +1556,10 @@
 
     // Between the header and the status bar
     function placePicker() {
+      if (pickerEl.classList.contains("full")) {
+        pickerEl.style.top = pickerEl.style.bottom = "0";
+        return;
+      }
       pickerEl.style.top = `${headerEl.offsetTop + headerEl.offsetHeight}px`;
       pickerEl.style.bottom = `${window.innerHeight - statusEl.offsetTop}px`;
     }
@@ -1399,6 +1569,7 @@
       const hadFocus = pickerEl.contains(document.activeElement);
       pickerEl.hidden = true;
       pickerEl.textContent = "";
+      pickerEl.classList.remove("full");
       gridEl.inert = false;
       // The opener is gone if it was removed from the favorites
       if (hadFocus) focusEl(pickerOpener) || focusGrid() || focusHeader();
@@ -1568,7 +1739,7 @@
     }
 
     pickerEl.addEventListener("click", (e) => {
-      if (e.target === pickerEl) closePicker();
+      if (e.target === pickerEl && !pickerEl.classList.contains("full")) closePicker();
     });
 
     // --- Settings ----------------------------------------------------------
@@ -1599,74 +1770,124 @@
             <div class="note" id="version"></div>
             <button type="button" class="nav-btn" data-action="close" data-i18n="close"></button>
           </div>
-          <div class="tabs" role="tablist">
-            <button type="button" class="active" role="tab" aria-selected="true" data-show-tab="general" data-i18n="general"></button>
-            <button type="button" role="tab" aria-selected="false" data-show-tab="players" data-i18n="players"></button>
-            <button type="button" role="tab" aria-selected="false" data-show-tab="logs" data-i18n="logs"></button>
-          </div>
-          <div class="tab" data-tab="general">
-            <label data-i18n="language"></label>
-            <div class="versions" id="languages"></div>
-            <label data-i18n="audio"></label>
-            <div class="versions" id="audio-choice">
-              <button type="button" class="nav-btn" data-audio="french" data-i18n="audioFrench"></button>
-              <button type="button" class="nav-btn" data-audio="original" data-i18n="audioOriginal"></button>
+          <div class="body">
+            <div class="tabs" role="tablist" aria-orientation="vertical">
+              <button type="button" role="tab" aria-selected="false" data-show-tab="profile" data-i18n="profile"></button>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="display" data-i18n="display"></button>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="playback" data-i18n="playback"></button>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="application" data-i18n="application"></button>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="logs" data-i18n="logs"></button>
             </div>
-            <div class="note" data-i18n="audioHelp"></div>
-            <label data-i18n="defaultOrder"></label>
-            <div class="versions" id="orders"></div>
-            <label data-i18n="info"></label>
-            <div class="versions" id="info-choice">
-              <button type="button" class="nav-btn" data-info="true" data-i18n="playerOn"></button>
-              <button type="button" class="nav-btn" data-info="false" data-i18n="playerOff"></button>
+            <div class="tab" data-tab="profile">
+              <div class="setting">
+                <label for="name-input" data-i18n="profileName"></label>
+                <div class="field">
+                  <input id="name-input" type="text" spellcheck="false" autocomplete="off">
+                  <button type="button" class="nav-btn" data-action="rename" data-i18n="rename"></button>
+                </div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="profileIcon"></div>
+                <div id="icon-row"></div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="favorites"></div>
+                <div class="confirm" id="favorites-row">
+                  <span class="text" role="status"></span>
+                  <button type="button" class="nav-btn" data-action="reset-favorites" data-i18n="resetFavorites"></button>
+                  <button type="button" class="nav-btn" data-action="keep-favorites" data-i18n="cancel"></button>
+                  <button type="button" class="nav-btn active" data-action="delete-favorites" data-i18n="deleteFavorites"></button>
+                </div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="deleteProfile"></div>
+                <div class="confirm" id="delete-row">
+                  <span class="text" role="status"></span>
+                  <button type="button" class="nav-btn" data-action="ask-delete" data-i18n="delete"></button>
+                  <button type="button" class="nav-btn" data-action="keep-profile" data-i18n="cancel"></button>
+                  <button type="button" class="nav-btn active" data-action="delete-profile" data-i18n="delete"></button>
+                </div>
+              </div>
             </div>
-            <div class="note" data-i18n="infoHelp"></div>
-            <label data-i18n="watching"></label>
-            <div class="versions" id="watching-days"></div>
-            <div class="note" data-i18n="watchingHelp"></div>
-            <label for="domain-input" data-i18n="domainLabel"></label>
-            <input id="domain-input" type="text" spellcheck="false" autocomplete="off">
-            <div class="note" id="domain-note" role="status"></div>
-            <div class="actions">
-              <button type="button" class="nav-btn" data-action="reset" data-i18n="useDefault"></button>
-              <button type="button" class="nav-btn" data-action="refresh" data-i18n="refresh"></button>
+            <div class="tab" data-tab="display" hidden>
+              <div class="setting">
+                <div class="label" data-i18n="language"></div>
+                <div class="versions" id="languages"></div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="defaultOrder"></div>
+                <div class="versions" id="orders"></div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="info"></div>
+                <div class="note" data-i18n="infoHelp"></div>
+                <div class="versions" id="info-choice">
+                  <button type="button" class="nav-btn" data-info="true" data-i18n="playerOn"></button>
+                  <button type="button" class="nav-btn" data-info="false" data-i18n="playerOff"></button>
+                </div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="watching"></div>
+                <div class="note" data-i18n="watchingHelp"></div>
+                <div class="versions" id="watching-days"></div>
+              </div>
             </div>
-            <label for="folder-input" data-i18n="folderLabel"></label>
-            <input id="folder-input" type="text" spellcheck="false" autocomplete="off">
-            <div class="note" id="folder-note" role="status"></div>
-            <div class="actions">
-              <button type="button" class="nav-btn" data-action="browse" data-i18n="browse"></button>
-              <button type="button" class="nav-btn" data-action="show" data-i18n="openFolder"></button>
+            <div class="tab" data-tab="playback" hidden>
+              <div class="setting">
+                <div class="label" data-i18n="audio"></div>
+                <div class="note" data-i18n="audioHelp"></div>
+                <div class="versions" id="audio-choice">
+                  <button type="button" class="nav-btn" data-audio="french" data-i18n="audioFrench"></button>
+                  <button type="button" class="nav-btn" data-audio="original" data-i18n="audioOriginal"></button>
+                </div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="players"></div>
+                <div class="note" data-i18n="playersHelp"></div>
+                <div class="list"></div>
+                <div class="note" id="players-note" role="status"></div>
+              </div>
             </div>
-            <div class="favorites">
-              <span class="text" role="status"></span>
-              <button type="button" class="nav-btn" data-action="reset-favorites" data-i18n="resetFavorites"></button>
-              <button type="button" class="nav-btn" data-action="keep-favorites" data-i18n="cancel"></button>
-              <button type="button" class="nav-btn active" data-action="delete-favorites" data-i18n="deleteFavorites"></button>
+            <div class="tab" data-tab="application" hidden>
+              <div class="note" data-i18n="sharedHelp"></div>
+              <div class="setting">
+                <label for="domain-input" data-i18n="domainLabel"></label>
+                <input id="domain-input" type="text" spellcheck="false" autocomplete="off">
+                <div class="note" id="domain-note" role="status"></div>
+                <div class="actions">
+                  <button type="button" class="nav-btn" data-action="reset" data-i18n="useDefault"></button>
+                  <button type="button" class="nav-btn" data-action="refresh" data-i18n="refresh"></button>
+                </div>
+              </div>
+              <div class="setting">
+                <label for="folder-input" data-i18n="folderLabel"></label>
+                <input id="folder-input" type="text" spellcheck="false" autocomplete="off">
+                <div class="note" id="folder-note" role="status"></div>
+                <div class="actions">
+                  <button type="button" class="nav-btn" data-action="browse" data-i18n="browse"></button>
+                  <button type="button" class="nav-btn" data-action="show" data-i18n="openFolder"></button>
+                </div>
+              </div>
+              <div class="actions save">
+                <button type="submit" class="nav-btn active" data-i18n="save"></button>
+              </div>
             </div>
-            <div class="actions save">
-              <button type="submit" class="nav-btn active" data-i18n="save"></button>
-            </div>
-          </div>
-          <div class="tab" data-tab="players" hidden>
-            <div class="note" data-i18n="playersHelp"></div>
-            <div class="list"></div>
-            <div class="note" id="players-note" role="status"></div>
-          </div>
-          <div class="tab" data-tab="logs" hidden>
-            <div class="log" tabindex="0"></div>
-            <div class="note" id="log-note" role="status"></div>
-            <div class="actions">
-              <button type="button" class="nav-btn" data-action="errors" aria-pressed="false" data-i18n="errorsOnly"></button>
-              <button type="button" class="nav-btn" data-action="copy" data-i18n="copy"></button>
-              <button type="button" class="nav-btn" data-action="show-logs" data-i18n="openFolder"></button>
+            <div class="tab" data-tab="logs" hidden>
+              <div class="log" tabindex="0"></div>
+              <div class="note" id="log-note" role="status"></div>
+              <div class="actions">
+                <button type="button" class="nav-btn" data-action="errors" aria-pressed="false" data-i18n="errorsOnly"></button>
+                <button type="button" class="nav-btn" data-action="copy" data-i18n="copy"></button>
+                <button type="button" class="nav-btn" data-action="show-logs" data-i18n="openFolder"></button>
+              </div>
             </div>
           </div>
         </form>`;
       translate(pickerEl);
       const form = pickerEl.querySelector("form");
       const versionEl = form.querySelector("#version");
-      appVersion().then((version) => { versionEl.textContent = t("version", { version }); });
+      const showVersion = () => appVersion().then((version) => { versionEl.textContent = t("version", { version }); });
+      showVersion();
       const input = form.querySelector("#domain-input");
       const note = form.querySelector("#domain-note");
       const showNote = (msg = "", isError = false) => {
@@ -1689,7 +1910,7 @@
       showDataFolder();
 
       // Resetting the favorites asks for confirmation in the same row
-      const favoritesEl = form.querySelector(".favorites");
+      const favoritesEl = form.querySelector("#favorites-row");
       let confirming = false;
       const showFavorites = (confirm = confirming) => {
         const count = favorites.length;
@@ -1704,6 +1925,49 @@
         return button;
       };
       showFavorites();
+
+      const nameInput = form.querySelector("#name-input");
+      nameInput.maxLength = MAX_PROFILE_NAME;
+      const showName = () => {
+        nameInput.value = profile.name;
+        nameInput.placeholder = t("profileNumber", { number: profile.id });
+      };
+      const rename = () => {
+        profile.name = nameInput.value.trim();
+        setStatus(t("profileRenamed", { name: profileName(profile) }), "success");
+        saveSettings(); // after it, to leave its error on screen
+        showProfile();
+        showName();
+        showDeletion(false);
+      };
+      nameInput.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault(); // it would save the site and the folder
+        rename();
+      });
+      showName();
+
+      form.querySelector("#icon-row").append(makeIconChoice(profile.icon, (icon) => {
+        profile.icon = icon;
+        showProfile();
+        saveSettings();
+      }));
+
+      // The same for deleting the profile
+      const deleteEl = form.querySelector("#delete-row");
+      let deleting = false;
+      const showDeletion = (confirm = deleting) => {
+        const isOnly = shared.profiles.length === 1;
+        deleting = confirm && !isOnly;
+        deleteEl.querySelector(".text").textContent = isOnly
+          ? t("onlyProfile") : t(deleting ? "deleteProfileConfirm" : "deleteProfileHelp", { name: profileName(profile) });
+        const button = (action) => deleteEl.querySelector(`[data-action="${action}"]`);
+        button("ask-delete").hidden = deleting || isOnly;
+        button("keep-profile").hidden = !deleting;
+        button("delete-profile").hidden = !deleting;
+        return button;
+      };
+      showDeletion();
 
       const languagesEl = form.querySelector("#languages");
       for (const code of Object.keys(MESSAGES)) {
@@ -1721,6 +1985,9 @@
           showDataFolder();
           showFavorites();
           showDays();
+          showName();
+          showDeletion();
+          showVersion();
         });
         languagesEl.appendChild(button);
       }
@@ -1797,7 +2064,7 @@
           button.setAttribute("aria-selected", String(button.dataset.showTab === name));
         }
         if (name === "logs") showLogs();
-        if (name === "players") showPlayers(form.querySelector('[data-tab="players"]'));
+        if (name === "playback") showPlayers(form.querySelector('[data-tab="playback"]'));
       };
       // Returns whether the app is about to restart, or null if refused
       const setFolder = (folder) => {
@@ -1810,12 +2077,12 @@
           const target = folder ? prepareDataDir(folder) : defaultDataDir;
           // Settings move along, unless that folder already has its own
           if (!sameDir(target, DATA_DIR) && (target === defaultDataDir || !fs.existsSync(path.join(target, "settings.json")))) {
-            writeSettings(target, { ...settings, dataFolder: undefined });
+            writeSettings(target, { ...shared, dataFolder: undefined });
           }
           writeSettings(defaultDataDir, { ...readSettings(defaultDataDir), dataFolder: folder || undefined });
           log("INFO", `Data folder changed to ${target}`);
           if (sameDir(target, DATA_DIR)) {
-            settings.dataFolder = folder || undefined;
+            shared.dataFolder = folder || undefined;
             showFolderNote();
             return false;
           }
@@ -1903,7 +2170,14 @@
         else if (action === "delete-favorites") {
           resetFavorites();
           showFavorites(false);
-          focusEl(form.querySelector('[type="submit"]')); // the reset button is gone
+          focusEl(nameInput); // the reset button is gone
+        }
+        else if (action === "rename") rename();
+        else if (action === "ask-delete") focusEl(showDeletion(true)("keep-profile"));
+        else if (action === "keep-profile") focusEl(showDeletion(false)("ask-delete"));
+        else if (action === "delete-profile") {
+          deleteProfile();
+          openProfiles();
         }
         else if (action === "browse") browse();
         else if (action === "show") nw.Shell.openItem(DATA_DIR);
@@ -1911,8 +2185,8 @@
       placePicker();
       pickerEl.hidden = false;
       gridEl.inert = true;
-      // At the top of the tab
-      focusEl(form.querySelector("#languages .active"));
+      showTab("profile");
+      focusEl(form.querySelector(".tabs .active"));
     }
 
     // Fill the Players tab `tabEl`. Changes are saved at once.
@@ -2071,7 +2345,191 @@
       if (!sortEl.hidden) loadCategory(document.querySelector(".cat-btn.active").dataset.cat, { keepPicker: true });
     }
 
-    // Load the current search or category again, after a change of domain.
+    // --- Profile on screen -------------------------------------------------
+    const profileBtn = document.getElementById("profile-btn");
+    const MAX_PROFILE_NAME = 20;
+    const profileName = ({ id, name }) => name || t("profileNumber", { number: id });
+
+    function makeAvatar(icon) {
+      const avatar = document.createElement("span");
+      avatar.className = "avatar";
+      avatar.style.backgroundImage = `url("icons/${icon}.svg")`;
+      return avatar;
+    }
+
+    function showProfile() {
+      profileBtn.replaceChildren(makeAvatar(profile.icon));
+      profileBtn.title = t("changeProfile", { name: profileName(profile) });
+      profileBtn.setAttribute("aria-label", profileBtn.title);
+    }
+
+    function switchProfile(next) {
+      closePicker();
+      const films = headerEl.querySelector('[data-cat="films"]');
+      // The films stay on screen if this profile has them in the same order
+      const wasDefault = films.classList.contains("active") && searchBox.value.trim().length < 2
+        && !chosenFilters.films && !chosenOrders.films;
+      const previousOrder = defaultOrder;
+      profile = next;
+      settings = next.settings;
+      shared.profile = next.id;
+      log("INFO", `Profile: ${next.id}`);
+      // The same as when the app starts
+      language = readLanguage();
+      players = readPlayers(settings.players);
+      favorites = readCards(settings.favorites);
+      audio = readAudio();
+      watchingDays = readWatchingDays();
+      watched = readWatched();
+      defaultOrder = readDefaultOrder();
+      chosenOrders = {};
+      for (const cat of Object.keys(chosenFilters)) delete chosenFilters[cat];
+      pickerVersion = "vf";
+      showInfo = settings.showInfo === true;
+      document.documentElement.classList.toggle("with-info", showInfo);
+      document.documentElement.lang = language;
+      translate(document);
+      showProfile();
+      renderInfo();
+      if ((settings.tvMode === true) !== isTvMode()) setTvMode(!isTvMode());
+      if (wasDefault && previousOrder === defaultOrder) {
+        gridEl.scrollTop = 0;
+        for (const el of gridEl.querySelectorAll(".card")) markFavorite(el, isFavorite({ id: el.dataset.id }));
+        showFilters();
+        selectInfo(infoCard);
+        loadMoreIfNeeded();
+      } else {
+        films.click();
+      }
+      setStatus(t("profileChanged", { name: profileName(profile) }), "success");
+      focusHeader();
+      saveSettings(); // after it, to leave its error on screen
+    }
+
+    // The first icon that no profile has, or the least used
+    function freeIcon() {
+      const uses = (icon) => shared.profiles.filter((other) => other.icon === icon).length;
+      return PROFILE_ICONS.reduce((best, icon) => (uses(icon) < uses(best) ? icon : best));
+    }
+
+    // All the icons, to choose one
+    function makeIconChoice(selected, onSelect) {
+      const choice = document.createElement("div");
+      choice.className = "icon-choice";
+      const mark = (selectedButton) => {
+        for (const button of choice.children) {
+          button.classList.toggle("active", button === selectedButton);
+          button.setAttribute("aria-pressed", button === selectedButton);
+        }
+      };
+      for (const icon of PROFILE_ICONS) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.title = t(`icon_${icon}`);
+        button.dataset.i18nTitle = `icon_${icon}`;
+        button.append(makeAvatar(icon));
+        button.addEventListener("click", () => {
+          mark(button);
+          onSelect(icon);
+        });
+        choice.append(button);
+        if (icon === selected) mark(button);
+      }
+      return choice;
+    }
+
+    // With the settings of the current profile, but nothing watched and no favorites
+    function addProfile(name, icon) {
+      const added = {
+        id: Math.max(...shared.profiles.map(({ id }) => id)) + 1,
+        name,
+        icon,
+        settings: { ...structuredClone(settings), favorites: [], watching: [] },
+      };
+      shared.profiles.push(added);
+      switchProfile(added);
+    }
+
+    // Delete the current profile, and go to another one
+    function deleteProfile() {
+      log("INFO", `Profile deleted: ${profile.id}`);
+      shared.profiles = shared.profiles.filter((other) => other !== profile);
+      switchProfile(shared.profiles[0]);
+    }
+
+    // Asks who is watching, over the whole window
+    function openProfiles() {
+      closePicker();
+      pickerOpener = profileBtn;
+      pickerEl.classList.add("full");
+      const title = document.createElement("h2");
+      const who = document.createElement("div");
+      who.className = "who";
+      const back = document.createElement("button");
+      back.className = "nav-btn";
+      back.textContent = t("back");
+      back.addEventListener("click", closePicker);
+      const addChoice = (avatar, text, onClick) => {
+        const button = document.createElement("button");
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = text;
+        button.append(avatar, name);
+        button.addEventListener("click", onClick);
+        who.append(button);
+        return button;
+      };
+      title.textContent = t("whoIsWatching");
+      for (const each of shared.profiles) {
+        const button = addChoice(makeAvatar(each.icon), profileName(each), () => (each === profile ? closePicker() : switchProfile(each)));
+        button.classList.toggle("active", each === profile);
+      }
+      const plus = document.createElement("span");
+      plus.className = "avatar";
+      plus.textContent = "+";
+      addChoice(plus, t("addProfile"), () => {
+        title.textContent = t("addProfile");
+        const row = document.createElement("div");
+        row.className = "new-profile";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = MAX_PROFILE_NAME;
+        input.spellcheck = false;
+        input.placeholder = t("profileName");
+        input.setAttribute("aria-label", t("profileName"));
+        let chosen = freeIcon();
+        const save = document.createElement("button");
+        const icons = makeIconChoice(chosen, (icon) => {
+          chosen = icon;
+          focusEl(save);
+        });
+        save.className = "nav-btn active";
+        save.textContent = t("add");
+        save.addEventListener("click", () => addProfile(input.value.trim(), chosen));
+        input.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" || e.isComposing) return;
+          e.preventDefault();
+          focusEl(icons.querySelector(".active"));
+        });
+        const cancel = document.createElement("button");
+        cancel.className = "nav-btn";
+        cancel.textContent = t("cancel");
+        cancel.addEventListener("click", openProfiles);
+        row.append(save, cancel);
+        pickerEl.replaceChildren(title, input, icons, row);
+        focusEl(input);
+      });
+      pickerEl.append(title, who, back);
+      placePicker();
+      pickerEl.hidden = false;
+      gridEl.inert = true;
+      focusEl(who.querySelector(".active"));
+    }
+
+    profileBtn.addEventListener("click", openProfiles);
+    showProfile();
+
+    // Load the current search or category again, after a change of domain or profile.
     function reloadList() {
       clearTimeout(searchTimer);
       const q = searchBox.value.trim();
@@ -2148,10 +2606,28 @@
       if (vertical && best) {
         // Enter a row of seasons or versions on the selected one
         const tabs = best.closest(".versions, .tabs");
-        if (tabs && !tabs.contains(from)) best = tabs.querySelector(".active");
+        if (tabs && !tabs.contains(from)) best = tabs.querySelector(".active") || best;
         else column = { el: best, x };
       }
       return best;
+    }
+
+    // The settings have their sections on the left, and the options of one on the right
+    function moveInSettings(from, key) {
+      const sections = pickerEl.querySelector(".tabs");
+      const options = pickerEl.querySelector(".tab:not([hidden])");
+      const isVertical = key === "ArrowUp" || key === "ArrowDown";
+      if (sections.contains(from)) {
+        if (key === "ArrowLeft") return true;
+        if (key === "ArrowRight") return focusEl([...options.querySelectorAll("button, input, .log")].find((el) => el.getClientRects().length));
+        const next = findNext(sections, from, key);
+        if (next) next.click();
+        return focusEl(next) || (key === "ArrowUp" && focusEl(pickerEl.querySelector('[data-action="close"]')));
+      }
+      return focusEl(findNext(options, from, key))
+        || (key === "ArrowLeft" && focusEl(sections.querySelector(".active")))
+        || (key === "ArrowUp" && focusEl(pickerEl.querySelector('[data-action="close"]')))
+        || isVertical;
     }
 
     function moveFocus(key) {
@@ -2163,6 +2639,7 @@
         if (Math.abs(from.scrollTop - before) >= 1) return true;
       }
       if (!pickerEl.hidden) {
+        if (pickerEl.querySelector(".body")?.contains(from)) return moveInSettings(from, key);
         if (pickerEl.contains(from)) return focusEl(findNext(pickerEl, from, key));
         return focusEl(pickerEl.querySelector(".episode, button"));
       }
@@ -2328,12 +2805,12 @@
             <h2></h2>
             <button class="nav-btn" data-i18n="close"></button>
           </div>
-          <div class="versions genres"></div>
+          <div class="versions filters"></div>
         </div>`;
       translate(pickerEl);
       pickerEl.querySelector("h2").textContent = displayTitle(card.title);
       pickerEl.querySelector("button").addEventListener("click", closePicker);
-      const row = pickerEl.querySelector(".genres");
+      const row = pickerEl.querySelector(".filters");
       const choices = [[t("resumeAt", { time: formatTime(position) }), position], [t("startOver"), 0]];
       for (const [label, from] of choices) {
         const button = document.createElement("button");
@@ -2407,7 +2884,8 @@
 
     // Keep the position of a film up to date while it plays. Returns a function
     // to call once it is over.
-    function followFilm({ card, vlc, from }, length) {
+    function followFilm({ card, vlc, from, profile: owner }, length) {
+      const save = (seconds) => forProfile(owner, () => setResumePosition(card, seconds, length));
       let position = null;
       let saved = from;
       const timer = setInterval(async () => {
@@ -2416,12 +2894,12 @@
         position = from + time;
         if (Math.abs(position - saved) < 10) return;
         saved = position;
-        setResumePosition(card, position, length);
+        save(position);
       }, 2000);
       return () => {
         clearInterval(timer);
         if (position === null) return;
-        setResumePosition(card, position, length);
+        save(position);
         log("INFO", `Film ${card.id} stopped at ${formatTime(position)} of ${formatTime(length)}`);
       };
     }
@@ -2437,7 +2915,7 @@
         log("INFO", `launchStream: ${key} is already starting`);
         return;
       }
-      const current = { key, starting: true, card, episode, from: Math.max(0, from - 10) }; // a reminder of what came before
+      const current = { key, starting: true, card, episode, profile, from: Math.max(0, from - 10) }; // a reminder of what came before
       launch = current;
       if (!episode && opensVlc()) {
         try {
@@ -2519,7 +2997,8 @@
         current.starting = false;
         const player = usedPlayer(readOutput());
         log("INFO", `Playing with ${player || "?"}`);
-        addWatched(current.card, current.episode);
+        forProfile(current.profile, () => addWatched(current.card, current.episode));
+        markWatchedEpisode();
         if (current.vlc) {
           const [, seconds] = /Duration: (\d+) s/.exec(readOutput()) || [];
           stopFollowing = followFilm(current, Number(seconds) || 0);
@@ -2601,42 +3080,62 @@
     });
 
     const genreBtn = document.getElementById("genre-btn");
-    genreBtn.addEventListener("click", openGenres);
+    genreBtn.addEventListener("click", () => {
+      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      openFilter(genreBtn, "genre", Object.keys(GENRES).filter((genre) => genreSlug(genre, cat)));
+    });
+    const countryBtn = document.getElementById("country-btn");
+    countryBtn.addEventListener("click", () => openFilter(countryBtn, "country", Object.keys(COUNTRIES)));
 
-    // The genre of the category on screen, on its button
-    function showGenre() {
-      const genre = chosenGenres[document.querySelector(".cat-btn.active").dataset.cat];
-      genreBtn.textContent = `${t("genre", { name: t(genre ? `genre_${genre}` : "allGenres") })} ▾`;
-      genreBtn.classList.toggle("active", Boolean(genre));
+    const resetFilterBtn = document.getElementById("reset-filter-btn");
+    resetFilterBtn.addEventListener("click", () => {
+      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      focusEl(genreBtn); // this button goes away
+      chosenFilters[cat] = undefined;
+      loadCategory(cat);
+    });
+
+    // The genre and the country of the category on screen, on their buttons
+    function showFilters() {
+      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      const filter = chosenFilters[cat];
+      for (const [button, kind, values] of [[genreBtn, "genre", GENRES], [countryBtn, "country", COUNTRIES]]) {
+        const isChosen = filter !== undefined && Object.hasOwn(values, filter);
+        button.textContent = `${t(kind)}${t("colon")}${t(isChosen ? `${kind}_${filter}` : "all")} ▾`;
+        button.classList.toggle("active", isChosen);
+      }
+      countryBtn.hidden = cat === SERIES_CATEGORY;
+      resetFilterBtn.hidden = !filter;
     }
 
-    // Choose a genre, in the same overlay as the episodes
-    function openGenres() {
+    // Choose a genre or a country, in the same overlay as the episodes
+    function openFilter(opener, kind, values) {
       closePicker();
-      pickerOpener = genreBtn;
+      pickerOpener = opener;
       const { cat } = document.querySelector(".cat-btn.active").dataset;
       pickerEl.innerHTML = `
         <div class="panel">
           <div class="top">
-            <h2 data-i18n="genres"></h2>
+            <h2 data-i18n="${kind}"></h2>
             <button class="nav-btn" data-i18n="close"></button>
           </div>
-          <div class="versions genres"></div>
+          <div class="versions filters"></div>
         </div>`;
       translate(pickerEl);
       pickerEl.querySelector("button").addEventListener("click", closePicker);
-      const names = Object.keys(GENRES).filter((genre) => genreSlug(genre, cat)).map((genre) => [genre, t(`genre_${genre}`)]);
+      const names = values.map((value) => [value, t(`${kind}_${value}`)]);
       names.sort((a, b) => a[1].localeCompare(b[1], language));
-      const row = pickerEl.querySelector(".genres");
-      for (const [genre, name] of [[undefined, t("allGenres")], ...names]) {
+      const row = pickerEl.querySelector(".filters");
+      const chosen = values.find((value) => value === chosenFilters[cat]);
+      for (const [value, name] of [[undefined, t("all")], ...names]) {
         const button = document.createElement("button");
         button.className = "nav-btn";
         button.textContent = name;
-        button.classList.toggle("active", genre === chosenGenres[cat]);
+        button.classList.toggle("active", value === chosen);
         button.addEventListener("click", () => {
           closePicker();
-          if (genre === chosenGenres[cat]) return;
-          chosenGenres[cat] = genre;
+          if (value === chosen) return;
+          chosenFilters[cat] = value;
           loadCategory(cat);
         });
         row.appendChild(button);

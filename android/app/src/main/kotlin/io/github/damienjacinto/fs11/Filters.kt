@@ -26,26 +26,51 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.text.Collator
 
-/** A button that shows the genre of a list, null for all, and opens the choice of another. */
+/** The genre and the country of a list. Choosing one replaces the other; a last button removes it. */
 @Composable
-internal fun GenreFilter(category: Category, genre: Genre?, onSelect: (Genre?) -> Unit) {
+internal fun Filters(category: Category, filter: Filter?, onSelect: (Filter?) -> Unit) {
+    val first = remember { FocusRequester() }
+    val genres = Genre.entries.filter { it.slug(category) != null }.associateWith { stringResource(it.label) }
+    FilterButton(R.string.genre, R.string.genre_chosen, genres, filter as? Genre, onSelect, Modifier.focusRequester(first))
+    if (!category.isSeries) {
+        val countries = Country.entries.associateWith { stringResource(it.label) }
+        FilterButton(R.string.country, R.string.country_chosen, countries, filter as? Country, onSelect)
+    }
+    if (filter != null) {
+        Option(stringResource(R.string.reset_filter), isSelected = false, onSelect = {
+            first.requestFocus() // this button goes away
+            onSelect(null)
+        })
+    }
+}
+
+/** A button that shows which of [labels] is [chosen], null for all, and opens the choice of another. */
+@Composable
+private fun <T : Filter> FilterButton(
+    @StringRes title: Int,
+    @StringRes button: Int,
+    labels: Map<T, String>,
+    chosen: T?,
+    onSelect: (T?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var choosing by remember { mutableStateOf(false) }
-    val all = stringResource(R.string.all_genres)
     // Not in the dialog, which does not have the language chosen in the app
-    val labels = Genre.entries.filter { it.slug(category) != null }.associateWith { stringResource(it.label) }
-    val name = stringResource(R.string.genre)
+    val all = stringResource(R.string.all)
+    val name = stringResource(title)
     Option(
-        stringResource(R.string.genre_chosen, genre?.let(labels::getValue) ?: all),
-        isSelected = genre != null,
+        stringResource(button, chosen?.let(labels::getValue) ?: all),
+        isSelected = chosen != null,
         onSelect = { choosing = true },
+        modifier = modifier,
     )
     if (choosing) {
         val collator = remember { Collator.getInstance() } // accents do not count
         val sorted = labels.toList().sortedWith { a, b -> collator.compare(a.second, b.second) }
         Dialog(onDismissRequest = { choosing = false }, DialogProperties(usePlatformDefaultWidth = false)) {
-            GenreChoice(name, listOf(null to all) + sorted, genre) {
+            FilterChoice(name, listOf(null to all) + sorted, chosen) {
                 choosing = false
-                if (it != genre) onSelect(it)
+                if (it != chosen) onSelect(it)
             }
         }
     }
@@ -53,7 +78,7 @@ internal fun GenreFilter(category: Category, genre: Genre?, onSelect: (Genre?) -
 
 @OptIn(ExperimentalLayoutApi::class) // FlowRow
 @Composable
-private fun GenreChoice(name: String, options: List<Pair<Genre?, String>>, genre: Genre?, onSelect: (Genre?) -> Unit) {
+private fun <T : Filter> FilterChoice(name: String, options: List<Pair<T?, String>>, chosen: T?, onSelect: (T?) -> Unit) {
     val current = remember { FocusRequester() }
     LaunchedEffect(Unit) { current.requestFocus() }
     Column(
@@ -75,9 +100,9 @@ private fun GenreChoice(name: String, options: List<Pair<Genre?, String>>, genre
             for ((option, label) in options) {
                 Option(
                     label,
-                    isSelected = option == genre,
+                    isSelected = option == chosen,
                     onSelect = { onSelect(option) },
-                    modifier = if (option == genre) Modifier.focusRequester(current) else Modifier,
+                    modifier = if (option == chosen) Modifier.focusRequester(current) else Modifier,
                 )
             }
         }
@@ -111,4 +136,28 @@ private val Genre.label
         Genre.THRILLER -> R.string.genre_thriller
         Genre.WAR -> R.string.genre_war
         Genre.WESTERN -> R.string.genre_western
+    }
+
+@get:StringRes
+private val Country.label
+    get() = when (this) {
+        Country.ENGLISH -> R.string.country_english
+        Country.FRENCH -> R.string.country_french
+        Country.SPANISH -> R.string.country_spanish
+        Country.JAPANESE -> R.string.country_japanese
+        Country.GERMAN -> R.string.country_german
+        Country.ITALIAN -> R.string.country_italian
+        Country.KOREAN -> R.string.country_korean
+        Country.CHINESE -> R.string.country_chinese
+        Country.RUSSIAN -> R.string.country_russian
+        Country.DUTCH -> R.string.country_dutch
+        Country.NORWEGIAN -> R.string.country_norwegian
+        Country.PORTUGUESE -> R.string.country_portuguese
+        Country.DANISH -> R.string.country_danish
+        Country.POLISH -> R.string.country_polish
+        Country.INDIAN -> R.string.country_indian
+        Country.SWEDISH -> R.string.country_swedish
+        Country.THAI -> R.string.country_thai
+        Country.TURKISH -> R.string.country_turkish
+        Country.ARABIC -> R.string.country_arabic
     }

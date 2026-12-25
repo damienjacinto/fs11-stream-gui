@@ -54,6 +54,7 @@ internal fun TextInput(
         keyboardOptions = keyboardOptions.copy(showKeyboardOnFocus = typing),
         onKeyboardAction = {
             keyboard?.hide()
+            typing = false
             onDone()
         },
         modifier = modifier
@@ -67,6 +68,8 @@ internal fun TextInput(
                 val direction = when (event.key) {
                     Key.DirectionUp -> FocusDirection.Up
                     Key.DirectionDown -> FocusDirection.Down
+                    // While typing, it is for the cursor
+                    Key.DirectionLeft -> if (typing) return@onPreviewKeyEvent false else FocusDirection.Left
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         if (event.type == KeyEventType.KeyUp) {
                             typing = true

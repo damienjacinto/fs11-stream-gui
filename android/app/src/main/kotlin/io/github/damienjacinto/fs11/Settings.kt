@@ -80,6 +80,16 @@ class Settings(private val saved: SharedPreferences) {
         saved.edit { putInt(WATCHING_DAYS, value) }
     }
 
+    fun copyTo(other: SharedPreferences) = other.edit {
+        putString(LANGUAGE, language.name)
+        putString(AUDIO, audio.name)
+        putString(DEFAULT_ORDER, defaultOrder.name)
+        putString(FIRST_PLAYER, firstPlayer.name)
+        putBoolean(BACKUP, backup)
+        putBoolean(SHOW_INFO, showInfo)
+        putInt(WATCHING_DAYS, watchingDays)
+    }
+
     private inline fun <reified T : Enum<T>> read(key: String, default: T): T {
         val name = saved.getString(key, null)
         return enumValues<T>().find { it.name == name } ?: default
