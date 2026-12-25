@@ -4,14 +4,17 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -98,18 +102,73 @@ private enum class Section(@param:StringRes val label: Int, val category: Catego
 /** The lists of the site, the search, the titles being watched, the favorites and the settings as tabs. */
 @Composable
 fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) {
-    var section by rememberSaveable { mutableStateOf(Section.FILMS) }
+    val app = LocalContext.current.applicationContext as Fs11App
+    var choosingProfile by rememberSaveable { mutableStateOf(false) }
+    var focusProfile by remember { mutableStateOf(false) } // rather than the tabs
+    // Each profile starts at the first tab, at the top of the lists
+    key(app.profiles.current.id) {
+        var section by rememberSaveable { mutableStateOf(Section.FILMS) }
+        val scroll = remember { Section.entries.associateWith { LazyGridState() } }
+        if (!choosingProfile) {
+            Sections(
+                section, { section = it }, scroll, model, onOpen, focusProfile,
+                onProfiles = {
+                    choosingProfile = true
+                    focusProfile = true
+                },
+                onProfileDeleted = {
+                    val order = app.settings.defaultOrder
+                    app.deleteProfile()
+                    model.startOver(order)
+                    choosingProfile = true
+                    focusProfile = true
+                },
+            )
+        }
+    }
+    if (choosingProfile) {
+        // Out of the key, so that nothing moves until the user leaves it
+        ProfilesScreen(
+            onChosen = { change ->
+                if (change != null) {
+                    val order = app.settings.defaultOrder
+                    change(app)
+                    model.startOver(order)
+                    focusProfile = false
+                }
+                choosingProfile = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun Sections(
+    section: Section,
+    onSection: (Section) -> Unit,
+    scroll: Map<Section, LazyGridState>,
+    model: BrowseViewModel,
+    onOpen: (Title) -> Unit,
+    focusProfile: Boolean,
+    onProfiles: () -> Unit,
+    onProfileDeleted: () -> Unit,
+) {
     val tabs = remember { Section.entries.associateWith { FocusRequester() } }
-    val scroll = remember { Section.entries.associateWith { LazyGridState() } }
+    val profile = remember { FocusRequester() }
     var inGrid by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { tabs.getValue(section).requestFocus() }
+    LaunchedEffect(Unit) { (if (focusProfile) profile else tabs.getValue(section)).requestFocus() }
     // Back goes up to the tabs first, then leaves the app
     BackHandler(enabled = inGrid) { tabs.getValue(section).requestFocus() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
-            Modifier.padding(start = EDGE_X, end = EDGE_X, top = EDGE_Y, bottom = 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(start = EDGE_X, end = EDGE_X, top = EDGE_Y, bottom = 8.dp)
+                // From below, always to the tab and not to the profile
+                .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Up) tabs.getValue(section).requestFocus() } }
+                .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(32.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -126,7 +185,7 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                 for (entry in Section.entries) {
                     Tab(
                         selected = entry == section,
-                        onFocus = { section = entry },
+                        onFocus = { onSection(entry) },
                         modifier = Modifier.focusRequester(tabs.getValue(entry)),
                     ) {
                         Text(
@@ -137,6 +196,8 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                     }
                 }
             }
+            Spacer(Modifier.weight(1f))
+            ProfileButton(onProfiles, Modifier.focusRequester(profile))
         }
         // A new grid for each list, so that none inherits the focus of another
         key(section) {
@@ -160,6 +221,7 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                     Section.FAVORITES -> FavoritesGrid(state, onOpen)
                     Section.SETTINGS -> SettingsScreen(
                         onSiteChanged = model::reload,
+                        onProfileDeleted = onProfileDeleted,
                         onDefaultOrder = {
                             model.sortByDefault(it)
                             for (section in Section.entries) if (section.category != null) scroll.getValue(section).requestScrollToItem(0)
@@ -175,9 +237,9 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                                 state.requestScrollToItem(0)
                             },
                         ) {
-                            GenreFilter(
+                            Filters(
                                 category,
-                                model.genre(category),
+                                model.filter(category),
                                 onSelect = {
                                     model.filter(category, it)
                                     state.requestScrollToItem(0)
@@ -198,7 +260,8 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
 private fun SortRow(order: Order, onSelect: (Order) -> Unit, filter: @Composable () -> Unit) {
     val labels = Order.entries.associateWith { stringResource(it.label) }
     Row(
-        Modifier.padding(horizontal = EDGE_X, vertical = 8.dp),
+        // With a filter, some languages need more than the width of the screen
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = EDGE_X, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

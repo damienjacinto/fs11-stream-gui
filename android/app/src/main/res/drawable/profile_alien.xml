@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by scripts/profile-icons.js -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="112dp" android:height="112dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="#FF4A2787" android:pathData="M0 0 L100 0 L100 100 L0 100 Z" />
+    <path android:strokeColor="#FF7BE04B" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M38 22 Q34 13 27 12" />
+    <path android:strokeColor="#FF7BE04B" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M62 22 Q66 13 73 12" />
+    <path android:fillColor="#FFFFE14D" android:pathData="M21.5 12 A4.5 4.5 0 1 1 30.5 12 A4.5 4.5 0 1 1 21.5 12 Z" />
+    <path android:fillColor="#FFFFE14D" android:pathData="M78.5 12 A4.5 4.5 0 1 0 69.5 12 A4.5 4.5 0 1 0 78.5 12 Z" />
+    <path android:fillColor="#FF7BE04B" android:pathData="M50 17 Q85 17 83 46 Q80 71 50 89 Q20 71 17 46 Q15 17 50 17 Z" />
+    <path android:fillColor="#FF23263A" android:pathData="M26.05 54.23 A9 14 -28 1 1 41.95 45.77 A9 14 -28 1 1 26.05 54.23 Z" />
+    <path android:fillColor="#FF23263A" android:pathData="M73.95 54.23 A9 14 28 1 0 58.05 45.77 A9 14 28 1 0 73.95 54.23 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M29 45 A3 3 0 1 1 35 45 A3 3 0 1 1 29 45 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M71 45 A3 3 0 1 0 65 45 A3 3 0 1 0 71 45 Z" />
+    <path android:strokeColor="#FF23263A" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M43 74 Q50 79 57 74" />
+</vector>

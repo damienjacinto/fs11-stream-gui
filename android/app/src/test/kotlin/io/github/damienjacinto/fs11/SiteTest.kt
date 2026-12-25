@@ -53,7 +53,7 @@ class SiteTest {
     }
 
     @Test
-    fun `a genre has its own list`() {
+    fun `a genre or a country has its own list`() {
         val requests = mutableListOf<String>()
         val site = Site("example.org", { url, _, form ->
             requests += url.removePrefix("https://example.org/index.php?") + form?.get("set_new_sort")?.let { " $it" }.orEmpty()
@@ -62,11 +62,13 @@ class SiteTest {
         site.titles(Category.FILMS, Genre.ACTION, Order.NEWEST, 1)
         site.titles(Category.SERIES, Genre.ACTION, Order.A_TO_Z, 2)
         site.titles(Category.FILMS, Genre.LIVE_SHOWS, Order.A_TO_Z, 2)
+        site.titles(Category.FILMS, Country.KOREAN, Order.TOP_RATED, 3)
         assertEquals(
             listOf(
                 "do=cat&category=actions",
                 "cstart=2&do=cat&category=action-serie- dle_sort_cat",
                 "cstart=2&do=xfsearch&xfname=genre-1&xf=spectacle dle_sort_xfsearch",
+                "cstart=3&do=xfsearch&xfname=lang&xf=Cor%C3%A9en dle_sort_xfsearch",
             ),
             requests,
         )

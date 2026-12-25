@@ -2,6 +2,7 @@ package io.github.damienjacinto.fs11
 
 import android.util.Log
 import java.io.IOException
+import java.net.URLEncoder
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -53,8 +54,11 @@ enum class Category(val slug: String, val isSeries: Boolean) {
     SERIES("s-tv", true),
 }
 
+/** What a list can be limited to. The site only takes one at a time. */
+sealed interface Filter
+
 /** The genres of the site's menus, with the names of their lists; null if there is none. */
-enum class Genre(private val films: String?, private val series: String?) {
+enum class Genre(private val films: String?, private val series: String?) : Filter {
     ACTION("actions", "action-serie-"),
     ADVENTURE("aventures", "aventure-series-"),
     ANIMATION("animations", "animation-serie-"),
@@ -84,6 +88,29 @@ enum class Genre(private val films: String?, private val series: String?) {
     fun slug(category: Category): String? = if (category.isSeries) series else films
 }
 
+/** The countries of the site's menus, which are the original [language] of the films. Series have none. */
+enum class Country(val language: String) : Filter {
+    ENGLISH("Anglais"),
+    FRENCH("Français"),
+    SPANISH("Espagnol"),
+    JAPANESE("Japonais"),
+    GERMAN("Allemand"),
+    ITALIAN("Italien"),
+    KOREAN("Coréen"),
+    CHINESE("Chinois"),
+    RUSSIAN("Russe"),
+    DUTCH("Néerlandais"),
+    NORWEGIAN("Norvégien"),
+    PORTUGUESE("Portugais"),
+    DANISH("Danois"),
+    POLISH("Polonais"),
+    INDIAN("Hindi"),
+    SWEDISH("Suédois"),
+    THAI("Thaï"),
+    TURKISH("Turc"),
+    ARABIC("Arabe"),
+}
+
 /**
  * The orders of the site's lists, by the names it gives them. It also has
  * "comm_num", left out because it gives the same lists as [NEWEST].
@@ -100,12 +127,15 @@ class Site(private val domain: String, private val http: Http) {
     val origin get() = "https://$domain/"
 
     /** One page of a list; the first one is number 1. */
-    fun titles(category: Category, genre: Genre?, order: Order, page: Int): TitlePage {
+    fun titles(category: Category, filter: Filter?, order: Order, page: Int): TitlePage {
         val start = if (page > 1) "cstart=$page&" else ""
-        val slug = genre?.slug(category) ?: category.slug
-        // The only genre that is not a category for the site
-        val kind = if (genre == Genre.LIVE_SHOWS) "xfsearch" else "cat"
-        val list = if (genre == Genre.LIVE_SHOWS) "xfname=genre-1&xf=$slug" else "category=$slug"
+        val slug = (filter as? Genre)?.slug(category) ?: category.slug
+        val (kind, list) = when (filter) {
+            is Country -> "xfsearch" to "xfname=lang&xf=${URLEncoder.encode(filter.language, "UTF-8")}"
+            // The only genre that is not a category for the site
+            Genre.LIVE_SHOWS -> "xfsearch" to "xfname=genre-1&xf=$slug"
+            else -> "cat" to "category=$slug"
+        }
         // The site remembers the order for the session; without one, each page needs it
         val sort = mapOf(
             "dlenewssortby" to order.field,

@@ -2,6 +2,7 @@ package io.github.damienjacinto.fs11
 
 import android.app.Application
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,16 +16,17 @@ import kotlinx.coroutines.launch
 
 class BrowseViewModel(application: Application) : AndroidViewModel(application) {
     private val currentSite = application.currentSite
-    private val settings = application.settings
+    private val app = application
+    private val settings get() = app.settings // of the current profile
     private val orders = mutableStateMapOf<Category, Order>()
-    private val genres = mutableStateMapOf<Category, Genre>()
+    private val filters = mutableStateMapOf<Category, Filter>()
     private var lists by mutableStateOf(Category.entries.associateWith(::newList))
 
     private fun newList(category: Category): TitleList {
         val order = order(category)
-        val genre = genre(category)
-        val label = listOfNotNull(category, genre).joinToString(" ")
-        return TitleList("$label by $order", viewModelScope, currentSite) { page -> titles(category, genre, order, page) }
+        val filter = filter(category)
+        val label = listOfNotNull(category, filter).joinToString(" ")
+        return TitleList("$label by $order", viewModelScope, currentSite) { page -> titles(category, filter, order, page) }
     }
 
     fun list(category: Category): TitleList = lists.getValue(category)
@@ -37,11 +39,11 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
         reload(category)
     }
 
-    /** The only genre this list shows, until the app is closed, or null for all. */
-    fun genre(category: Category): Genre? = genres[category]
+    /** The only genre or country this list shows, until the app is closed, or null for all. */
+    fun filter(category: Category): Filter? = filters[category]
 
-    fun filter(category: Category, genre: Genre?) {
-        if (genre == null) genres.remove(category) else genres[category] = genre
+    fun filter(category: Category, filter: Filter?) {
+        if (filter == null) filters.remove(category) else filters[category] = filter
         reload(category)
     }
 
@@ -55,6 +57,17 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
         settings.choose(order)
         orders.clear()
         reloadLists()
+    }
+
+    /** Another profile is using the app: forget what this one chose and searched for. */
+    fun startOver(previousOrder: Order) {
+        // Keep the lists already loaded if they are the same
+        val changed = orders.isNotEmpty() || filters.isNotEmpty() || previousOrder != settings.defaultOrder
+        orders.clear()
+        filters.clear()
+        if (changed) reloadLists()
+        query.clearText()
+        search()
     }
 
     private fun reloadLists() {

@@ -79,8 +79,11 @@ class CurrentSite(private val settings: SharedPreferences, private val http: Htt
         }
     }
 
-    private companion object {
-        const val KEY = "domain"
-        const val CHOSEN = "chosen_domain"
+    companion object {
+        private const val KEY = "domain"
+        private const val CHOSEN = "chosen_domain"
+
+        /** All that it saves. */
+        val KEYS = setOf(KEY, CHOSEN)
     }
 }
