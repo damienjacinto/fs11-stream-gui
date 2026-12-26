@@ -1,169 +1,17 @@
 # fs11-stream-gui
 
-Watch movies and TV series from [fs11.site](https://fs11.site) (French Stream) in **VLC**, powered by a custom [Streamlink](https://streamlink.github.io/) plugin.
+Watch movies and TV series from [fs11.site](https://fs11.site) (French Stream) on a computer or on
+Android TV. Both apps have their own player: nothing else needs to be installed.
 
-Inspired by [streamlink-twitch-gui](https://github.com/streamlink/streamlink-twitch-gui): a GUI/CLI layer on top of Streamlink that hands streams to your video player of choice instead of a heavy web player.
+Download them from the [latest release](https://github.com/damienjacinto/fs11-stream-gui/releases/latest).
 
-## Features
+## Desktop app
 
-- 🎬 Resolves fs11.site movie/series pages to playable HLS streams
-- 📺 Plays directly in VLC (or any player Streamlink supports)
-- 🎚️ Quality selection: `360p`, `720p` (best/worst aliases supported)
-- 🌍 Version selection: `default`, `vostfr`, `vff`, `vfq`
-- 🔐 Handles fs11.site's signed HLS URLs automatically (token + expiry re-signing)
-- 🧩 Sideloaded Streamlink plugin — no need to modify Streamlink itself
-
-## How it works
-
-```
-fs11.site movie page
-   │  newsid (from URL)
-   ▼
-GET /engine/ajax/film_api.php?id=<NEWSID>      ← JSON with player embeds
-   │  players.vidzy.default → embed URL
-   ▼
-Vidzy embed page (vidzy.org)
-   │  var SRC="https://u14.vidzy.org/hls/<ID>/master.m3u8?s=<TOK>&e=<EXP>"
-   ▼
-Signed HLS master playlist
-   │  custom parser re-applies ?s=..&e=.. to every rendition & segment
-   ▼
-Streamlink → VLC playback
-```
-
-### Why a custom HLS stream?
-
-The Vidzy CDN signs **every** URL with `?s=<token>&e=<expiry>` — master playlist,
-renditions (`v_sd`, `v_hd`) and every `.ts` segment. Streamlink's stock HLS reader
-resolves relative URIs with `urljoin()`, which **drops the query string**, causing
-`403 Forbidden` on segments. The plugin therefore ships its own signing-aware stack:
-
-- `VidzyM3U8Parser` — re-applies the signing params to every resolved URI
-- `VidzyHLSStreamWorker` — signs the playlist URL before fetching
-- `VidzyHLSStreamWriter` — signs segment / key / map URIs before fetching
-- `VidzyHLSStream` — wires it all together
-
-### Provider notes
-
-| Provider | Status |
-|----------|--------|
-| **Vidzy** | ✅ Works — plain HTTP, signed HLS |
-| **uqload** | ✅ Works, used when vidzy fails |
-| dood / voe / filmoon | ⚠️ Protected against bots or hide the video address; not played |
-
-The plugin tries `vidzy`, then `uqload`. `--fs11-provider uqload,vidzy` changes the order.
-
-## Prerequisites
-
-- **macOS / Linux / Windows**
-- [Homebrew](https://brew.sh/) (macOS) or your package manager
-- **Streamlink** ≥ 7.5 — `brew install streamlink`
-- **VLC** — `brew install --cask vlc`
-- **ffmpeg** — `brew install ffmpeg` *(required for muxed audio+video HLS)*
-
-## Installation
-
-Copy the plugin into your Streamlink plugins directory:
-
-```bash
-mkdir -p ~/.streamlink/plugins
-cp plugins/fs11.py ~/.streamlink/plugins/fs11.py
-```
-
-> **Note:** Streamlink 8.x does **not** auto-load plugins from `~/.streamlink/plugins`.
-> You must pass `--plugin-dir` explicitly (see Usage), or add it to a Streamlink config file:
->
-> ```ini
-> # ~/.config/streamlink/config
-> plugin-dir = ~/.streamlink/plugins
-> ```
-
-## Usage
-
-### List available streams
-
-```bash
-streamlink --plugin-dir ~/.streamlink/plugins \
-  "https://fs11.site/15141140-klara-et-le-soleil.html"
-```
-
-```
-Available streams: 360p (worst), 720p (best)
-```
-
-### Watch in VLC
-
-```bash
-streamlink --plugin-dir ~/.streamlink/plugins \
-  "https://fs11.site/15141140-klara-et-le-soleil.html" 720p
-```
-
-Streamlink opens the stream and launches VLC automatically.
-
-### Plugin options
-
-| Option | Values | Description |
-|--------|--------|-------------|
-| `--fs11-version` | films: `default`, `vostfr`, `vff`, `vfq`; series: `default`, `vf`, `vostfr`, `vo` | Audio/version variant (default: `default`) |
-| `--fs11-audio` | `french`, `original` | Sound to play if the video has it (default: the one in the language of the system) |
-| `--fs11-episode` | episode number | Episode to play, for series (default: first available) |
-| `--fs11-provider` | `auto`, or a list such as `vidzy,uqload` | Providers to try, in order (default: `auto`, all of them) |
-
-Example — watch the VOSTFR (subtitled) version:
-
-```bash
-streamlink --plugin-dir ~/.streamlink/plugins \
-  --fs11-version vostfr \
-  "https://fs11.site/15141140-klara-et-le-soleil.html" best
-```
-
-Example — watch episode 3 of a series season in VOSTFR:
-
-```bash
-streamlink --plugin-dir ~/.streamlink/plugins \
-  --fs11-version vostfr --fs11-episode 3 \
-  "https://fs11.site/15141697" best
-```
-
-### Using a different player
-
-```bash
-streamlink --plugin-dir ~/.streamlink/plugins \
-  --player mpv \
-  "https://fs11.site/15141140-klara-et-le-soleil.html" best
-```
-
-## Project structure
-
-```
-.
-├── plugins/
-│   └── fs11.py          # Streamlink plugin (the working extractor)
-├── gui/
-│   ├── index.html       # NW.js browsing GUI (scrapes listings, launches streamlink)
-│   ├── messages.js      # Texts of the GUI, in English and French
-│   └── package.json     # NW.js app manifest
-├── scripts/
-│   ├── build.js         # Cross-platform build script (macOS/Windows/Linux)
-│   ├── package.sh       # Legacy macOS .app builder
-│   └── setup.sh         # One-time prerequisite + plugin installer
-├── .github/workflows/
-│   └── release.yml      # GitHub Actions: build + release on version tags
-├── package.json         # npm manifest (NW.js)
-├── LICENSE              # MIT
-└── README.md
-```
-
-## NW.js GUI (browsing interface)
-
-A desktop GUI built with [NW.js](https://nwjs.io/) that lets you **browse** fs11.site
-and launch streams in VLC with a single click. It scrapes the fs11.site listings
-(no webview, no anti-bot issues) and hands each movie to the working Streamlink
-plugin, exactly like [streamlink-twitch-gui](https://github.com/streamlink/streamlink-twitch-gui):
+Built with [Electron](https://www.electronjs.org/). Run it from the source with:
 
 ```bash
 npm install
-npx nw gui/
+npm start
 ```
 
 - **Categories**: Films, Séries, sorted by newest, top rated, most watched or name, and
@@ -171,17 +19,18 @@ npx nw gui/
 - **Search**: type to search fs11.site
 - **Film and series info**: an option of *Settings* that shows 5 titles per row, and details of the
   selected one on the right
-- **Click a film** → `streamlink --plugin-dir <plugins> fs11://<domain>/<id> best` → VLC opens
-- **Click a series** → pick a season, a version (VF/VOSTFR) and an episode → VLC opens
+- **Click a film**, or a series and then a season, a version (VF/VOSTFR) and an episode: it plays in
+  a window of its own. Several can play at once, and they go on when the main window is closed
+- **In a video**: Space pauses, left and right skip 10 seconds, F is for full screen and M for the
+  sound. Up or down reaches the controls with a keyboard or a remote: audio, subtitles, volume, favorite
 - **Watching**: the films and series whose video you started in the last 15 days (or 5 or
   30, in *Settings*), the last one first. A series opens at the season and episode you played
-  last. An unfinished film can be resumed where it was stopped, if the app stayed open while it
-  played in VLC
+  last. An unfinished film can be resumed where it was stopped
 - **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
   series, each season is a favorite of its own. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
 - **Keyboard / remote**: arrows move, Enter (OK) opens, Escape or Backspace goes back
-- **TV mode**: larger text, full screen, and VLC opens full screen (remembered at next start).
+- **TV mode**: larger text, full screen, and videos open full screen (remembered at next start).
   F11 or Alt+Enter switches it on or off, Escape leaves it
 - **Settings**: the language (English by default, or French) and the site's domain. By default it is the one announced on
   [fstream.info](https://fstream.info/), read at each start. *Refresh* reads it again, and
@@ -194,21 +43,40 @@ npx nw gui/
   have it. Series follow the version chosen above the episodes
 - **Players**: videos play from Vidzy, then from Uqload if that fails. The *Playback* section of the
   settings changes the order or turns one off
-- **Files**: settings, logs and the browser profile are all in one `fs11-data` folder next to
+- **Files**: settings, logs and the browser's own files are all in one `fs11-data` folder next to
   the app (at the root of the repo when run from source). *Settings* can put that folder
   somewhere else; the app then restarts, and only that choice stays in the default one
 - **Logs**: the *Logs* section of the settings shows the app's log as it is written, with an
   errors-only filter and a copy button
 - **Translations**: every text is in `gui/messages.js`; a language is one more block there
-- **Video server not answering**: the app retries twice, then says what went wrong
+- **Slow servers**: videos are loaded several minutes ahead. If a server does not answer, the app
+  asks again, tries the other player, then says what went wrong
 
-> The GUI plays videos through the Streamlink plugin, from **Vidzy** or **Uqload**. The other
-> providers (dood/voe/filmoon) are not used.
+Videos play from **Vidzy** or **Uqload**. The other players of the site (dood/voe/filmoon) are protected
+against bots or hide the address of the video.
+
+### How it works
+
+`film_api.php?id=<ID>` on the site gives the pages of the players (`ep-data.php` for the episodes), and
+these contain the address of the video, an HLS playlist. `gui/relay.js` hands it to the player from a
+local address: it adds what the servers ask for (a signature on every address for Vidzy, a `Referer`
+for Uqload), chooses the best picture and the sound, and loads ahead.
+
+| File | |
+|------|--|
+| `gui/main.js` | Main process: the windows, and the messages between them |
+| `gui/index.html` | Main window: lists, search, favorites, profiles, settings |
+| `gui/player.html`, `player.js` | Window of a video |
+| `gui/source.js`, `relay.js`, `sound.js` | Find the video, relay it, choose its sound |
+| `gui/data.js` | Data folder and settings file |
+| `gui/messages.js` | Texts, in English and French |
+| `scripts/build.js` | Makes the app for macOS, Windows or Linux |
+| `plugins/fs11.py` | Streamlink plugin, not used by the app |
 
 ## Android TV app
 
-`android/` holds a native app for Android TV and Google TV (Android 8 or newer). It needs neither
-Streamlink nor VLC: it finds the video itself and plays it with Media3. It has
+`android/` holds a native app for Android TV and Google TV (Android 8 or newer). It finds the
+videos itself and plays them with Media3. It has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload if that fails.
 
 The films and series can be sorted by newest, top rated, most watched or name, with the row above the
@@ -245,28 +113,17 @@ adb shell am start -n io.github.damienjacinto.fs11/.MainActivity
 
 ## Building & releasing
 
-The project builds **self-contained executables** for macOS, Windows, and Linux
-using a cross-platform Node.js build script. The fs11 Streamlink plugin is
-**bundled inside the app**, so users only need Streamlink + VLC + ffmpeg installed.
+The project builds self-contained apps for macOS, Windows and Linux.
 
-### Build locally (current platform)
+### Build locally
 
 ```bash
 npm install
 node scripts/build.js
 ```
 
-Outputs to `dist/`:
-- **macOS**: `FS11StreamGUI-macOS.app` (double-clickable, bundles the NW.js runtime)
-- **Windows**: `FS11StreamGUI-win64.exe` + `app.nw` (distribute both together)
-- **Linux**: `FS11StreamGUI-linux-x64` + `app.nw` (distribute both together)
-
-### Build for a specific target
-
-```bash
-node scripts/build.js --target macos    # or win, linux
-node scripts/build.js --all             # all three (only works if runtimes are installed)
-```
+This makes, in `dist/`, `FS11StreamGUI-macOS.app` on macOS, or a `win64` or `linux-x64` folder with
+`FS11StreamGUI` in it, to distribute whole. Each one is built on its own system. Add `--package` for a zip.
 
 ### Automated releases (GitHub Actions)
 
@@ -291,13 +148,104 @@ bash scripts/android-key.sh
 Keep a copy of the key and its password: without them, the app can no longer be updated, only
 uninstalled and installed again.
 
-> **Note:** The `nw` npm package installs the NW.js runtime for the host platform,
-> so each CI runner automatically gets the correct runtime. Local cross-builds
-> (e.g. building Windows on macOS) require the target runtime to be installed.
-
 ## Troubleshooting
 
-### `No plugin can handle URL`
+### The app does not start on Linux, with a message about the sandbox
+
+Some distributions, such as Ubuntu 24.04, need this once, in the folder of the app:
+
+```bash
+sudo chown root chrome-sandbox && sudo chmod 4755 chrome-sandbox
+```
+
+## Streamlink plugin
+
+`plugins/fs11.py` is a separate tool, that the apps do not use: it plays the site's videos from the
+command line, with [Streamlink](https://streamlink.github.io/) and VLC.
+
+### Prerequisites
+
+- **macOS / Linux / Windows**
+- [Homebrew](https://brew.sh/) (macOS) or your package manager
+- **Streamlink** ≥ 7.5 — `brew install streamlink`
+- **VLC** — `brew install --cask vlc`
+- **ffmpeg** — `brew install ffmpeg` *(required for muxed audio+video HLS)*
+
+### Installation
+
+Copy the plugin into your Streamlink plugins directory:
+
+```bash
+mkdir -p ~/.streamlink/plugins
+cp plugins/fs11.py ~/.streamlink/plugins/fs11.py
+```
+
+> **Note:** Streamlink 8.x does **not** auto-load plugins from `~/.streamlink/plugins`.
+> You must pass `--plugin-dir` explicitly (see Usage), or add it to a Streamlink config file:
+>
+> ```ini
+> # ~/.config/streamlink/config
+> plugin-dir = ~/.streamlink/plugins
+> ```
+
+### Usage
+
+#### List available streams
+
+```bash
+streamlink --plugin-dir ~/.streamlink/plugins \
+  "https://fs11.site/15141140-klara-et-le-soleil.html"
+```
+
+```
+Available streams: 360p (worst), 720p (best)
+```
+
+#### Watch in VLC
+
+```bash
+streamlink --plugin-dir ~/.streamlink/plugins \
+  "https://fs11.site/15141140-klara-et-le-soleil.html" 720p
+```
+
+Streamlink opens the stream and launches VLC automatically.
+
+#### Plugin options
+
+| Option | Values | Description |
+|--------|--------|-------------|
+| `--fs11-version` | films: `default`, `vostfr`, `vff`, `vfq`; series: `default`, `vf`, `vostfr`, `vo` | Audio/version variant (default: `default`) |
+| `--fs11-audio` | `french`, `original` | Sound to play if the video has it (default: the one in the language of the system) |
+| `--fs11-episode` | episode number | Episode to play, for series (default: first available) |
+| `--fs11-provider` | `auto`, or a list such as `vidzy,uqload` | Providers to try, in order (default: `auto`, all of them) |
+
+Example — watch the VOSTFR (subtitled) version:
+
+```bash
+streamlink --plugin-dir ~/.streamlink/plugins \
+  --fs11-version vostfr \
+  "https://fs11.site/15141140-klara-et-le-soleil.html" best
+```
+
+Example — watch episode 3 of a series season in VOSTFR:
+
+```bash
+streamlink --plugin-dir ~/.streamlink/plugins \
+  --fs11-version vostfr --fs11-episode 3 \
+  "https://fs11.site/15141697" best
+```
+
+#### Using a different player
+
+```bash
+streamlink --plugin-dir ~/.streamlink/plugins \
+  --player mpv \
+  "https://fs11.site/15141140-klara-et-le-soleil.html" best
+```
+
+### Troubleshooting the plugin
+
+#### `No plugin can handle URL`
 
 The plugin isn't loaded. Make sure you pass `--plugin-dir`:
 
@@ -305,16 +253,16 @@ The plugin isn't loaded. Make sure you pass `--plugin-dir`:
 streamlink --plugin-dir ~/.streamlink/plugins "https://fs11.site/..." best
 ```
 
-### `403 Forbidden` on segments
+#### `403 Forbidden` on segments
 
 The signed token expired (tokens are valid ~4 hours). Re-run the command —
 the plugin fetches a fresh token each time.
 
-### `No valid FFmpeg binary was found`
+#### `No valid FFmpeg binary was found`
 
 Install ffmpeg: `brew install ffmpeg` (macOS) or `apt install ffmpeg` (Debian/Ubuntu).
 
-### Stream won't play / black screen in VLC
+#### Stream won't play / black screen in VLC
 
 Try a different quality:
 

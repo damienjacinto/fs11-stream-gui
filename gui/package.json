@@ -1,14 +1,6 @@
 {
   "name": "fs11-stream-gui",
-  "description": "GUI for browsing fs11.site and watching streams in VLC via Streamlink",
-  "main": "index.html",
-  "chromium-args": "--user-data-dir=fs11-data/profile --disable-component-update",
-  "window": {
-    "title": "FS11 Stream GUI",
-    "width": 1280,
-    "height": 800,
-    "position": "center",
-    "show": false,
-    "resizable": true
-  }
+  "productName": "FS11 Stream GUI",
+  "description": "Browse fs11.site and watch its films and series",
+  "main": "main.js"
 }

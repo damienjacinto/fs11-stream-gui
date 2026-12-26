@@ -1,32 +1,14 @@
 {
   "name": "fs11-stream-gui",
   "version": "0.2.0",
-  "description": "Browse fs11.site and watch movies/series in VLC via Streamlink",
-  "main": "gui/index.html",
-  "chromium-args": "--user-data-dir=fs11-data/profile --disable-component-update",
-  "window": {
-    "title": "FS11 Stream GUI",
-    "width": 1280,
-    "height": 800,
-    "position": "center",
-    "resizable": true
-  },
+  "private": true,
+  "description": "Browse fs11.site and watch its films and series",
   "scripts": {
-    "start": "nw gui/",
-    "install-plugin": "mkdir -p ~/.streamlink/plugins && cp plugins/fs11.py ~/.streamlink/plugins/fs11.py",
-    "test": "python3 -c \"import ast; ast.parse(open('plugins/fs11.py').read()); print('plugin syntax OK')\""
+    "start": "electron gui/",
+    "build": "node scripts/build.js"
   },
-  "keywords": [
-    "streamlink",
-    "fs11",
-    "vlc",
-    "streaming",
-    "gui",
-    "nwjs"
-  ],
-  "author": "",
   "license": "MIT",
-  "dependencies": {
-    "nw": "^0.123.0"
+  "devDependencies": {
+    "electron": "^45.8.2"
   }
 }
