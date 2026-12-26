@@ -234,6 +234,10 @@ function updatePlist(file) {
     if (!entry.test(plist)) throw new Error(`${key} not found in ${file}`);
     plist = plist.replace(entry, (match, start) => start + value);
   }
+  // What macOS tells the user before the app can look for TVs
+  plist = plist.replace("<dict>", `<dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>To find the TVs of your home network and play videos on them.</string>`);
   fs.writeFileSync(file, plist);
 }
 

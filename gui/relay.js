@@ -1,7 +1,8 @@
 // Gives a video to its window: a page cannot send the signature and the
 // "Referer" that the video servers ask for, so this adds them. It also loads far
 // ahead, as these servers are slow at times. Only reachable from this computer,
-// with a secret address for each video.
+// and from the TV that the user chose to play it on, with a secret address for
+// each video.
 "use strict";
 const http = require("node:http");
 const { randomBytes } = require("node:crypto");
@@ -9,6 +10,12 @@ const { read, download, VideoError } = require("./source.js");
 const { chooseSound } = require("./sound.js");
 
 const PLAYLIST = "application/vnd.apple.mpegurl";
+// Lets the page of our window, or of a TV, read the answers
+const ANY_PAGE = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "*",
+  "Access-Control-Expose-Headers": "Content-Length, Content-Range",
+};
 const PIECES_AHEAD = 40; // of the picture, and of the sound
 const PIECES_BEHIND = 2;
 const MAX_LOADED = 128 * 1024 * 1024; // bytes, for each video
@@ -101,18 +108,18 @@ async function openVideo({ player, master, referer, signature, audio }, log) {
     for (const [key, value] of signature) if (!url.searchParams.has(key)) url.searchParams.set(key, value);
     return url.href;
   };
-  const address = (rest) => `http://127.0.0.1:${server.address().port}/${secret}/${rest}`;
-  const local = (uri, base) => {
+  // `origin` is the server that was asked: this computer and a TV do not use the same
+  const local = (uri, base, origin) => {
     const url = sign(uri, base);
     const kind = new URL(url).pathname.endsWith(".m3u8") ? "list" : "piece";
-    return address(`${kind}/${Buffer.from(url).toString("base64url")}${kind === "list" ? ".m3u8" : ".ts"}`);
+    return `${origin}/${secret}/${kind}/${Buffer.from(url).toString("base64url")}${kind === "list" ? ".m3u8" : ".ts"}`;
   };
-  const localize = (text, base) => text
-    .replace(/URI="([^"]+)"/g, (match, uri) => `URI="${local(uri, base)}"`)
-    .replace(/^(?!#)(\S+)$/gm, (match, uri) => local(uri, base));
+  const localize = (text, base, origin) => text
+    .replace(/URI="([^"]+)"/g, (match, uri) => `URI="${local(uri, base, origin)}"`)
+    .replace(/^(?!#)(\S+)$/gm, (match, uri) => local(uri, base, origin));
 
   // The picture with one of the sounds
-  function masterWith(sound) {
+  function masterWith(sound, origin) {
     const track = sounds[sound];
     const text = ["#EXTM3U", "#EXT-X-VERSION:3"];
     if (track) {
@@ -121,13 +128,26 @@ async function openVideo({ player, master, referer, signature, audio }, log) {
       text.push(`${rest},DEFAULT=YES,AUTOSELECT=YES`);
     }
     text.push(best.line.replace(/,(SUBTITLES|CLOSED-CAPTIONS)=("[^"]*"|\w+)/g, ""), best.uri, "");
-    return localize(text.join("\n"), master);
+    return localize(text.join("\n"), master, origin);
   }
 
-  async function mediaList(url) {
-    const text = await read(url, referer);
-    store.addList(text.split(/\r?\n/).filter((line) => line && !line.startsWith("#")).map((uri) => sign(uri, url)));
-    return localize(text, url);
+  // They do not change, and are asked for again by a TV or for another sound
+  const kept = new Map();
+  function once(key, load) {
+    if (!kept.has(key)) {
+      kept.set(key, load());
+      kept.get(key).catch(() => kept.delete(key)); // to try again
+    }
+    return kept.get(key);
+  }
+
+  async function mediaList(url, origin) {
+    const text = await once(url, async () => {
+      const list = await read(url, referer);
+      store.addList(list.split(/\r?\n/).filter((line) => line && !line.startsWith("#")).map((uri) => sign(uri, url)));
+      return list;
+    });
+    return localize(text, url, origin);
   }
 
   // The pieces of a subtitle track as one file
@@ -139,10 +159,11 @@ async function openVideo({ player, master, referer, signature, audio }, log) {
     return `WEBVTT\n\n${cues.join("\n\n")}`;
   }
 
-  const server = http.createServer(async (req, res) => {
+  async function answer(req, res) {
+    const origin = `http://${req.socket.localAddress}:${req.socket.localPort}`;
     const send = (type, body) => {
       const bytes = Buffer.from(body);
-      const headers = { "Content-Type": type, "Access-Control-Allow-Origin": "*" };
+      const headers = { "Content-Type": type, ...ANY_PAGE };
       const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || "");
       const from = range ? Number(range[1]) : 0;
       const to = Math.min(range && range[2] ? Number(range[2]) : Infinity, bytes.length - 1);
@@ -159,35 +180,70 @@ async function openVideo({ player, master, referer, signature, audio }, log) {
       res.writeHead(404).end();
       return;
     }
+    if (req.method === "OPTIONS") { // a TV asks first
+      res.writeHead(204, ANY_PAGE).end();
+      return;
+    }
     try {
       const url = Buffer.from(name.split(".")[0], "base64url").toString();
-      if (kind === "master") send(PLAYLIST, masterWith(parseInt(name, 10)));
-      else if (kind === "subtitles") send("text/vtt", await subtitleFile(parseInt(name, 10)));
-      else if (kind === "list") send(PLAYLIST, await mediaList(url));
+      if (kind === "master") send(PLAYLIST, masterWith(parseInt(name, 10), origin));
+      else if (kind === "subtitles") send("text/vtt", await once(name, () => subtitleFile(parseInt(name, 10))));
+      else if (kind === "list") send(PLAYLIST, await mediaList(url, origin));
       else send("video/mp2t", await store.get(url));
     } catch (err) {
       if (err.name !== "AbortError") log("ERROR", `${player}, ${kind}: ${err.message}`);
       if (!res.headersSent) res.writeHead(502).end();
     }
+  }
+
+  // Resolves to the server and the start of its addresses
+  async function listen(listener, ip) {
+    const server = http.createServer(listener);
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, ip, resolve);
+    });
+    return { server, base: `http://${ip}:${server.address().port}/${secret}` };
+  }
+  const stop = ({ server }) => {
+    server.close();
+    server.closeAllConnections();
+  };
+  const addresses = (base) => ({
+    sounds: sounds.length ? sounds.map((track, i) => `${base}/master/${i}.m3u8`) : [`${base}/master/0.m3u8`],
+    subtitles: subtitles.map((track, i) => `${base}/subtitles/${i}.vtt`),
   });
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
+  const own = await listen(answer, "127.0.0.1");
+  const urls = addresses(own.base);
+  let shared = null; // the server for a TV
 
   const first = chooseSound(sounds.map((track) => ({
     name: track.NAME || "", language: track.LANGUAGE || "", isDefault: track.DEFAULT === "YES",
   })), audio);
   return {
     player,
-    url: address("master/0.m3u8"),
-    sounds: sounds.map((track, i) => ({ name: track.NAME, url: address(`master/${i}.m3u8`), isFirst: i === first })),
-    subtitles: subtitles.map((track, i) => ({ name: track.NAME, language: track.LANGUAGE, url: address(`subtitles/${i}.vtt`) })),
+    url: urls.sounds[0],
+    sounds: sounds.map((track, i) => ({ name: track.NAME, url: urls.sounds[i], isFirst: i === first })),
+    subtitles: subtitles.map((track, i) => ({ name: track.NAME, language: track.LANGUAGE, url: urls.subtitles[i] })),
     quality: best.RESOLUTION,
+    // Let the TV at `device` read the video, and nothing else, at the address `ip`
+    // of this computer. Resolves to the addresses to give it.
+    async share(ip, device) {
+      this.unshare();
+      shared = await listen((req, res) => {
+        if (req.socket.remoteAddress === device) answer(req, res);
+        else req.socket.destroy();
+      }, ip);
+      return addresses(shared.base);
+    },
+    unshare() {
+      if (shared) stop(shared);
+      shared = null;
+    },
     close() {
       store.close();
-      server.close();
-      server.closeAllConnections();
+      this.unshare();
+      stop(own);
     },
   };
 }
