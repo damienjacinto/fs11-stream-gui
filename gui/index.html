@@ -406,136 +406,19 @@
   <script src="messages.js"></script>
   <script>
     "use strict";
-    const { execFile, spawn } = require("child_process");
-    const { randomBytes } = require("crypto");
-    const http = require("http");
+    const { execFile } = require("child_process");
+    const { ipcRenderer } = require("electron");
     const https = require("https");
-    const net = require("net");
-    const os = require("os");
     const path = require("path");
     const fs = require("fs");
+    const { prepareDataDir, readSettings, writeSettings, sameDir } = require("./data.js");
 
-    // --- Data folder -------------------------------------------------------
-    // Everything the app writes goes to one DATA_NAME folder: settings, logs
-    // and the browser profile. It is next to the app, unless the user chose
-    // another place, which is then recorded in the default folder's settings.
-    //
-    // NW.js opens the profile before this page runs, at the relative path in
-    // package.json, so its place depends on the folder the app starts in. If
-    // that is the wrong one, the app starts itself again from the right one.
-    const DATA_NAME = "fs11-data";
-    const startupMessages = []; // logged once the log file is known
-
-    // The app itself, and the folder that contains it
-    const APP = (() => {
-      const exe = process.execPath;
-      const bundle = /^(.*?\.app)\//.exec(exe); // macOS: exe is a helper inside it
-      const source = exe.split(/[\\/]node_modules[\\/]/); // run with `npx nw gui/`
-      return {
-        bundle: bundle && source.length === 1 ? bundle[1] : null,
-        exe: bundle ? path.join(bundle[1], "Contents", "MacOS", "nwjs") : exe,
-        args: source.length > 1 ? [process.cwd()] : [],
-        folder: source.length > 1 ? source[0] : path.dirname(bundle ? bundle[1] : exe),
-      };
-    })();
-
-    // Create the data folder in `parent` and check it can be written to.
-    // Returns its path; throws if that is not possible.
-    function prepareDataDir(parent) {
-      const dir = path.join(parent, DATA_NAME);
-      fs.mkdirSync(path.join(dir, "logs"), { recursive: true });
-      const probe = path.join(dir, `.write-test-${process.pid}`);
-      fs.writeFileSync(probe, "");
-      fs.unlinkSync(probe);
-      return dir;
-    }
-
-    function readSettings(dir) {
-      try {
-        const data = JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
-        return data && typeof data === "object" ? data : {};
-      } catch (err) {
-        if (err.code !== "ENOENT") startupMessages.push(["ERROR", `Cannot read settings in ${dir}: ${err.message}`]);
-        return {};
-      }
-    }
-
-    function writeSettings(dir, data) {
-      const file = path.join(dir, "settings.json");
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2) + "\n");
-      fs.renameSync(`${file}.tmp`, file); // never leaves a half-written file
-    }
-
-    const PROFILE_DIR = path.dirname(nw.App.dataPath);
-    let dataProblem = null; // arguments for t(), shown once the page is ready
-    let defaultDataDir;
-    try {
-      defaultDataDir = prepareDataDir(APP.folder);
-    } catch (err) {
-      // The app's folder is read-only: stay where NW.js put the profile
-      defaultDataDir = path.basename(PROFILE_DIR) === "profile" ? path.dirname(PROFILE_DIR) : PROFILE_DIR;
-      fs.mkdirSync(path.join(defaultDataDir, "logs"), { recursive: true });
-      dataProblem = ["folderReadOnly", { folder: APP.folder, used: defaultDataDir }];
-      startupMessages.push(["ERROR", `App folder not writable: ${err.message}`]);
-    }
-    // Folder chosen by the user to hold DATA_NAME, or "" for the default
-    const customFolder = String(readSettings(defaultDataDir).dataFolder || "");
-    let DATA_DIR = defaultDataDir;
-    if (customFolder) {
-      try {
-        DATA_DIR = prepareDataDir(customFolder);
-      } catch (err) {
-        dataProblem = ["folderMissing", { folder: customFolder }];
-        startupMessages.push(["ERROR", `Data folder not usable: ${err.message}`]);
-      }
-    }
-
-    // Start the app again with its data in `dataDir`, and quit this one.
-    function relaunch(dataDir) {
-      const cwd = path.dirname(dataDir);
-      const failed = (reason) => {
-        log("ERROR", `Relaunch failed: ${reason}`);
-        nw.Window.get().show();
-      };
-      if (APP.bundle) {
-        // When a macOS app quits, the system ends all the processes it
-        // started, so `open` must do it. Our launcher script reads FS11_START_IN.
-        const child = spawn("/usr/bin/open", [
-          "-n", "--env", `FS11_START_IN=${cwd}`, "--env", "FS11_RELAUNCHED=1", APP.bundle,
-        ], { stdio: "ignore" });
-        child.on("error", (err) => failed(err.message));
-        child.on("exit", (code) => (code === 0 ? nw.App.quit() : failed(`open exited with code ${code}`)));
-        return;
-      }
-      const child = spawn(APP.exe, APP.args, {
-        cwd,
-        detached: true,
-        stdio: "ignore",
-        env: {
-          ...process.env,
-          PWD: cwd,
-          FS11_RELAUNCHED: "1",
-          BREAKPAD_DUMP_LOCATION: path.join(dataDir, "crash"),
-        },
-      });
-      child.on("error", (err) => failed(err.message));
-      child.on("spawn", () => {
-        child.unref();
-        nw.App.quit();
-      });
-    }
-
-    function sameDir(a, b) {
-      try {
-        return fs.realpathSync.native(a) === fs.realpathSync.native(b);
-      } catch {
-        return false;
-      }
-    }
-
-    const profileMisplaced = path.basename(DATA_DIR) === DATA_NAME
-      && !sameDir(PROFILE_DIR, path.join(DATA_DIR, "profile"));
-    const RELAUNCHING = profileMisplaced && !process.env.FS11_RELAUNCHED;
+    // From main.js, which finds the data folder before opening this page.
+    // `dataProblem` is the arguments for t(), shown once the page is ready.
+    const {
+      appFolder: APP_FOLDER, version: VERSION, dataDir: DATA_DIR,
+      defaultDataDir, customFolder, problem: dataProblem, messages: startupMessages,
+    } = ipcRenderer.sendSync("startup");
 
     // --- Logging -----------------------------------------------------------
     // Kept in a file so issues on any platform (especially Windows) can be
@@ -556,16 +439,10 @@
       }
     }
 
-    log("INFO", `App starting | platform=${process.platform} arch=${process.arch} node=${process.versions.node} nw=${process.versions["nwjs"] || "?"}`);
-    log("INFO", `Data folder: ${DATA_DIR} | profile: ${PROFILE_DIR}`);
+    log("INFO", `App starting | platform=${process.platform} arch=${process.arch} node=${process.versions.node} electron=${process.versions.electron}`);
+    log("INFO", `Data folder: ${DATA_DIR}`);
     for (const [level, msg] of startupMessages) log(level, msg);
-    if (RELAUNCHING) {
-      log("INFO", "Profile is elsewhere, starting again from the data folder");
-      relaunch(DATA_DIR);
-      throw new Error("Relaunching"); // run nothing more in this instance
-    }
-    if (profileMisplaced) log("ERROR", "Profile is still elsewhere after a relaunch");
-    nw.Window.get().show(); // hidden until now, see package.json
+    ipcRenderer.on("log", (event, level, msg) => log(level, msg));
 
     // Settings that follow the data folder
     const shared = readSettings(DATA_DIR);
@@ -704,31 +581,6 @@
     const searchBox = document.getElementById("search-box");
     log("DEBUG", `DOM elements: status=${!!statusEl} grid=${!!gridEl} search=${!!searchBox}`);
 
-    // Resolve the fs11 plugin directory. When running from a packaged app the
-    // plugin is bundled inside app.nw (next to this file); when running from
-    // source it lives in the repo's plugins/ dir. Fall back to the user's
-    // streamlink plugins dir if neither is found.
-    log("DEBUG", "Resolving plugin directory...");
-    // __dirname is not defined in NW.js page scripts. NW.js sets the working
-    // directory to the app root (the extracted package.nw when packaged).
-    const APP_DIR = process.cwd();
-    log("DEBUG", `APP_DIR = ${APP_DIR}`);
-    const CANDIDATE_PLUGIN_DIRS = [
-      path.join(APP_DIR, "plugins"),                    // bundled inside app.nw
-      path.join(APP_DIR, "..", "plugins"),              // repo layout (source)
-      path.join(os.homedir(), ".streamlink", "plugins"),  // user-installed
-    ];
-    log("DEBUG", `Candidate dirs: ${CANDIDATE_PLUGIN_DIRS.join(", ")}`);
-    const PLUGIN_DIR = CANDIDATE_PLUGIN_DIRS.find((dir) =>
-      fs.existsSync(path.join(dir, "fs11.py")),
-    ) || CANDIDATE_PLUGIN_DIRS[CANDIDATE_PLUGIN_DIRS.length - 1];
-
-    log("INFO", `Plugin dir resolved: ${PLUGIN_DIR}`);
-    for (const dir of CANDIDATE_PLUGIN_DIRS) {
-      log("DEBUG", `  candidate: ${dir} -> ${fs.existsSync(path.join(dir, "fs11.py")) ? "FOUND" : "missing"}`);
-    }
-
-    const STREAMLINK = "streamlink";
     const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     // --- Site domain -------------------------------------------------------
@@ -836,6 +688,7 @@
       log("INFO", `Favorite ${add ? "added" : "removed"}: ${card.id}`);
       setStatus(t(add ? "favoriteAdded" : "favoriteRemoved", { title: displayTitle(card.title) }), "success");
       saveSetting("favorites", favorites); // after it, to leave its error on screen
+      tellFavorites();
       if (showingFavorites) {
         renderFavorites();
       } else {
@@ -849,6 +702,7 @@
       favorites = [];
       setStatus(t("favoritesReset"), "success");
       saveSetting("favorites", favorites);
+      tellFavorites();
       if (showingFavorites) renderFavorites();
       else for (const el of gridEl.querySelectorAll(".card.favorite")) markFavorite(el, false);
     }
@@ -1747,11 +1601,10 @@
     // Written by scripts/build.js. When run from the source, it is the last tag,
     // with +dev if the source has changed since.
     function appVersion() {
-      const { version } = nw.App.manifest;
-      if (version) return Promise.resolve(version);
+      if (VERSION) return Promise.resolve(VERSION);
       return new Promise((resolve) => {
         const args = ["describe", "--tags", "--match", "v*", "--dirty"];
-        execFile("git", args, { cwd: APP.folder, windowsHide: true }, (err, stdout) => {
+        execFile("git", args, { cwd: APP_FOLDER, windowsHide: true }, (err, stdout) => {
           const m = err ? null : /^v(\d+\.\d+\.\d+)(.*)$/.exec(stdout.trim());
           resolve(m ? m[1] + (m[2] ? "+dev" : "") : "dev");
         });
@@ -2087,7 +1940,7 @@
             return false;
           }
           showFolderNote(t("restarting"));
-          relaunch(target);
+          ipcRenderer.send("restart");
           return true;
         } catch (err) {
           log("ERROR", `Cannot use data folder ${folder}: ${err.message}`);
@@ -2095,15 +1948,10 @@
           return null;
         }
       };
-      const browse = () => {
-        const picker = document.createElement("input");
-        picker.type = "file";
-        picker.setAttribute("nwdirectory", "");
-        picker.addEventListener("change", () => {
-          if (picker.value) folderInput.value = picker.value;
-          folderInput.focus();
-        });
-        picker.click();
+      const browse = async () => {
+        const folder = await ipcRenderer.invoke("choose-folder");
+        if (folder) folderInput.value = folder;
+        folderInput.focus();
       };
 
       let refreshing = false;
@@ -2180,7 +2028,7 @@
           openProfiles();
         }
         else if (action === "browse") browse();
-        else if (action === "show") nw.Shell.openItem(DATA_DIR);
+        else if (action === "show") ipcRenderer.send("open-folder", DATA_DIR);
       });
       placePicker();
       pickerEl.hidden = false;
@@ -2316,10 +2164,10 @@
           update();
           logEl.scrollTop = logEl.scrollHeight;
         } else if (action === "copy") {
-          nw.Clipboard.get().set(logEl.innerText, "text");
+          ipcRenderer.send("copy", logEl.innerText);
           note.textContent = t("copied");
         } else if (action === "show-logs") {
-          nw.Shell.openItem(LOG_DIR);
+          ipcRenderer.send("open-folder", LOG_DIR);
         }
       });
 
@@ -2733,9 +2581,7 @@
       tvBtn.classList.toggle("active", on);
       tvBtn.setAttribute("aria-pressed", String(on));
       saveSetting("tvMode", on);
-      const win = nw.Window.get();
-      if (on) win.enterFullscreen();
-      else win.leaveFullscreen();
+      ipcRenderer.send("fullscreen", on);
       log("INFO", `TV mode: ${on}`);
       loadMoreIfNeeded();
     }
@@ -2747,50 +2593,18 @@
     tvBtn.addEventListener("click", () => setTvMode(!isTvMode()));
     if (settings.tvMode) setTvMode(true);
 
-    // --- Launching videos --------------------------------------------------
-    const MAX_ATTEMPTS = 3;
-    const RETRY_DELAY = 5000; // ms
-    let launch = null; // the latest launch: { key, starting }
-
-    // Explains why streamlink stopped, from what it printed. `retry` is set
-    // when the same command may well work a moment later.
-    function explainFailure(output, code) {
-      if (/Starting player/.test(output)) {
-        return /Failed to start player/.test(output)
-          ? { message: t("playerFailed") }
-          : { message: t("playbackStopped", { code }) };
-      }
-      if (/player.*(not seem to be installed|not found)|No default player/i.test(output)) {
-        return { message: t("noVlc") };
-      }
-      if (/timed? ?out|Max retries exceeded|Connection (aborted|reset|refused)|RemoteDisconnected|\b(429|50[0234])\b[^\n]*Error/i.test(output)) {
-        return { message: t("serverDown"), retry: true };
-      }
-      if (/No players found/.test(output)) return { message: t("noVideoYet") };
-      if (/Episode \d+ not available|Version .* not available/.test(output)) {
-        return { message: t("episodeUnavailable") };
-      }
-      if (/\b(403|404|410)\b[^\n]*Error/.test(output)) {
-        return { message: t("videoGone") };
-      }
-      if (/No playable stream/.test(output)) {
-        return { message: t("noSource") };
-      }
-      return { message: t("streamlinkStopped", { code }) };
-    }
-
-    // The player that gave the stream, from what streamlink printed.
-    function usedPlayer(output) {
-      const id = (/Resolved streams via (\w+)/.exec(output) || [])[1];
-      return Object.hasOwn(PLAYER_NAMES, id) ? id : null;
-    }
+    // --- Videos ------------------------------------------------------------
+    // Each one plays in a window of its own (player.html), which finds it and
+    // tells what happens to it.
+    const videos = new Map(); // by key: { card, episode, profile, label }
+    let latest = null; // the key of the last one opened, which has the status bar
 
     function formatTime(seconds) {
       const two = (n) => String(Math.floor(n)).padStart(2, "0");
       return `${Math.floor(seconds / 3600)}:${two((seconds / 60) % 60)}:${two(seconds % 60)}`;
     }
 
-    // Ask before resuming: VLC cannot go back to what came before
+    // Offer to resume a film that was not finished
     function openFilm(card) {
       const position = resumePosition(card);
       if (!position) {
@@ -2829,233 +2643,87 @@
       focusEl(row.firstChild);
     }
 
-    // Whether Streamlink opens VLC, as it does unless its own settings say otherwise
-    function opensVlc() {
-      const home = os.homedir();
-      const folders = [
-        process.env.APPDATA && path.join(process.env.APPDATA, "streamlink"),
-        path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "streamlink"),
-        path.join(home, "Library", "Application Support", "streamlink"),
-      ];
-      for (const folder of folders.filter(Boolean)) {
-        try {
-          const m = /^\s*player\s*=\s*(.+)$/m.exec(fs.readFileSync(path.join(folder, "config"), "utf8"));
-          if (m && !/vlc/i.test(m[1])) return false;
-        } catch {
-          // no settings there
-        }
-      }
-      return true;
-    }
-
-    function findFreePort() {
-      return new Promise((resolve, reject) => {
-        const server = net.createServer();
-        server.on("error", reject);
-        server.listen(0, "127.0.0.1", () => {
-          const { port } = server.address();
-          server.close(() => resolve(port));
-        });
-      });
-    }
-
-    // VLC tells where it is through a local web page, protected by a password
-    // that changes for each video. Resolves to null when it is not playing.
-    function askVlc({ port, password }) {
-      return new Promise((resolve) => {
-        const options = { host: "127.0.0.1", port, path: "/requests/status.json", auth: `:${password}`, timeout: 2000 };
-        const req = http.get(options, (res) => {
-          let body = "";
-          res.on("data", (chunk) => { body += chunk; });
-          res.on("error", () => resolve(null));
-          res.on("end", () => {
-            try {
-              const { state, time } = JSON.parse(body);
-              resolve(["playing", "paused"].includes(state) && Number.isFinite(time) ? time : null);
-            } catch {
-              resolve(null);
-            }
-          });
-        });
-        req.on("timeout", () => req.destroy());
-        req.on("error", () => resolve(null));
-      });
-    }
-
-    // Keep the position of a film up to date while it plays. Returns a function
-    // to call once it is over.
-    function followFilm({ card, vlc, from, profile: owner }, length) {
-      const save = (seconds) => forProfile(owner, () => setResumePosition(card, seconds, length));
-      let position = null;
-      let saved = from;
-      const timer = setInterval(async () => {
-        const time = await askVlc(vlc);
-        if (time === null) return;
-        position = from + time;
-        if (Math.abs(position - saved) < 10) return;
-        saved = position;
-        save(position);
-      }, 2000);
-      return () => {
-        clearInterval(timer);
-        if (position === null) return;
-        save(position);
-        log("INFO", `Film ${card.id} stopped at ${formatTime(position)} of ${formatTime(length)}`);
-      };
-    }
-
     // `episode` is { version, number } for series, null for films, which can
     // start `from` a number of seconds.
-    async function launchStream(card, episode = null, from = 0) {
-      // Hand the movie URL to streamlink, which resolves the Vidzy HLS stream
-      // (via the fs11 plugin) and opens VLC.
+    function launchStream(card, episode = null, from = 0) {
       const label = displayTitle(card.title || card.id) + (episode ? ` - ${t("episode", { number: episode.number })}` : "");
       const key = [card.id, episode && episode.version, episode && episode.number].join("/");
-      if (launch && launch.starting && launch.key === key) {
-        log("INFO", `launchStream: ${key} is already starting`);
+      if (videos.has(key)) {
+        log("INFO", `launchStream: ${key} is already open`);
+        ipcRenderer.send("show-player", key);
         return;
       }
-      const current = { key, starting: true, card, episode, profile, from: Math.max(0, from - 10) }; // a reminder of what came before
-      launch = current;
-      if (!episode && opensVlc()) {
-        try {
-          current.vlc = { port: await findFreePort(), password: randomBytes(16).toString("hex") };
-        } catch (err) {
-          log("ERROR", `The position of the film will not be known: ${err.message}`);
-        }
-        if (launch !== current) return;
-      }
-      const playerArgs = [
-        ...(isTvMode() ? ["--fullscreen"] : []),
-        ...(current.vlc ? [
-          "--extraintf", "http", "--http-host", "127.0.0.1",
-          "--http-port", current.vlc.port, "--http-password", current.vlc.password,
-        ] : []),
-      ];
-      // The fs11 scheme makes the plugin accept any domain
-      const url = `fs11://${siteDomain()}/${card.id}`;
-      log("INFO", `launchStream: ${url} | plugin-dir=${PLUGIN_DIR}`);
-      const args = [
-        "--plugin-dir", PLUGIN_DIR,
-        "--http-timeout", "10",
-        // The servers are slow at times: load far ahead of the player
-        // (this size is for the picture and for each sound track)
-        "--ringbuffer-size", "64M",
-        "--stream-segment-threads", "2",
-        "--stream-segment-attempts", "5",
-        ...(playerArgs.length ? [`--player-args=${playerArgs.join(" ")}`] : []),
-        ...(current.from ? ["--hls-start-offset", String(current.from)] : []),
-        // The version chosen for an episode says it
-        "--fs11-audio", episode ? (episode.version === "vf" ? "french" : "original") : audio,
-        ...(episode ? ["--fs11-version", episode.version, "--fs11-episode", String(episode.number)] : []),
-        url,
-        "best",
-      ];
-      runStreamlink(current, label, args, 1, enabledPlayers());
+      const video = { card, episode, profile, label };
+      videos.set(key, video);
+      latest = key;
+      log("INFO", `launchStream: ${key} on ${siteDomain()}`);
+      setStatus(t("launching", { title: label }), "success");
+      ipcRenderer.send("play", {
+        key,
+        title: label,
+        domain: siteDomain(),
+        id: card.id,
+        episode: episode && episode.number,
+        version: episode && episode.version,
+        audio,
+        order: enabledPlayers(),
+        from: Math.max(0, from - 10), // a reminder of what came before
+        isTv: isTvMode(),
+        isFavorite: isFavorite(card),
+        language,
+      });
     }
 
-    // The plugin tries `order`, a list of players, until one gives a stream. If
-    // that stream then fails to open, this starts again with the players left.
-    function runStreamlink(current, label, baseArgs, attempt, order) {
-      const args = ["--fs11-provider", order.join(","), ...baseArgs];
-      // A newer launch takes over the status bar
-      const show = (msg, type) => { if (launch === current) setStatus(msg, type); };
-      show(t("launching", { title: label }) + (attempt > 1 ? ` ${t("attempt", { attempt, max: MAX_ATTEMPTS })}` : ""), "success");
-      log("INFO", `Spawning (attempt ${attempt}): ${STREAMLINK} ${args.join(" ").replace(/(--http-password )\w+/, "$1…")}`);
-
-      // A file rather than a pipe: a pipe would break the video when the app
-      // is closed during playback.
-      const outFile = path.join(LOG_DIR, `streamlink-${process.pid}-${Date.now()}.log`);
-      let out = "ignore";
-      try {
-        out = fs.openSync(outFile, "w");
-      } catch (err) {
-        log("ERROR", `Cannot write ${outFile}: ${err.message}`);
-      }
-      const readOutput = () => {
-        try {
-          return fs.readFileSync(outFile, "utf8");
-        } catch {
-          return "";
-        }
-      };
-      // Detached, so that the video goes on when the app is closed. On Windows
-      // this gives streamlink a console window of its own: keep it hidden.
-      const child = spawn(STREAMLINK, args, {
-        detached: true,
-        windowsHide: true,
-        stdio: ["ignore", out, out],
-        // No __pycache__ folder next to the plugin
-        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
-      });
-      if (out !== "ignore") fs.closeSync(out); // the child has its own copy
-
-      let stopFollowing = () => {};
-      const watcher = setInterval(() => {
-        if (!/Starting player/.test(readOutput())) return;
-        clearInterval(watcher);
-        current.starting = false;
-        const player = usedPlayer(readOutput());
-        log("INFO", `Playing with ${player || "?"}`);
-        forProfile(current.profile, () => addWatched(current.card, current.episode));
+    const VIDEO_EVENTS = {
+      started({ card, episode, profile: owner, label }, show, { player }) {
+        log("INFO", `Playing with ${player}`);
+        forProfile(owner, () => addWatched(card, episode));
         markWatchedEpisode();
-        if (current.vlc) {
-          const [, seconds] = /Duration: (\d+) s/.exec(readOutput()) || [];
-          stopFollowing = followFilm(current, Number(seconds) || 0);
-        }
         // Say so when it is not the usual player
-        const backup = player && player !== enabledPlayers()[0] ? ` (${PLAYER_NAMES[player]})` : "";
+        const backup = player !== enabledPlayers()[0] ? ` (${PLAYER_NAMES[player]})` : "";
         show(t("playing", { title: label }) + backup, "success");
-      }, 500);
-      const finish = () => {
-        clearInterval(watcher);
-        stopFollowing();
-        const output = readOutput();
-        fs.unlink(outFile, () => {});
-        return output;
-      };
+      },
+      position({ card, episode, profile: owner }, show, { position, length }) {
+        if (!episode) forProfile(owner, () => setResumePosition(card, position, length));
+      },
+      finished({ label }, show) {
+        log("INFO", `Finished: ${label}`);
+        show(t("finished", { title: label }));
+      },
+      failed({ label }, show, { reason }) {
+        show(t("playFailed", { title: label, reason: t(reason) }), "error");
+      },
+      favorite({ card, profile: owner }) {
+        if (owner === profile) {
+          toggleFavorite(card);
+          return;
+        }
+        if (!shared.profiles.includes(owner)) return; // deleted since
+        const others = readCards(owner.settings.favorites).filter(({ id }) => id !== card.id);
+        owner.settings.favorites = isFavoriteOf(owner, card) ? others : [savedCard(card), ...others];
+        saveSettings();
+        tellFavorites();
+      },
+    };
 
-      child.on("error", (err) => {
-        finish();
-        current.starting = false;
-        log("ERROR", `streamlink spawn error: ${err && err.stack ? err.stack : err}`);
-        show(err.code === "ENOENT"
-          ? t("noStreamlink")
-          : t("streamlinkError", { error: err.message }), "error");
-      });
-      child.on("exit", (code) => {
-        const output = finish();
-        log("INFO", `streamlink exited with code ${code}`);
-        // 0xC000013A: its window was closed by the user
-        if (code === 0 || code === null || code === 0xC000013A) {
-          current.starting = false;
-          show(t("finished", { title: label }));
-          return;
-        }
-        // Keep the reason, without the temporary access keys of the URLs
-        const reason = output.split(/\r?\n/).filter((line) => /error/i.test(line)).join(" | ");
-        log("ERROR", `streamlink: ${reason.replace(/\?[^\s)|]*/g, "?…").slice(0, 1000)}`);
-        const failed = usedPlayer(output);
-        const left = order.slice(order.indexOf(failed) + 1);
-        if (failed && left.length && !/Starting player/.test(output) && launch === current) {
-          log("INFO", `${failed} failed, trying ${left.join(", ")}`);
-          runStreamlink(current, label, baseArgs, attempt, left);
-          // After it, to replace its "Starting" message
-          show(t("tryingPlayer", { failed: PLAYER_NAMES[failed], next: PLAYER_NAMES[left[0]] }), "error");
-          return;
-        }
-        const { message, retry } = explainFailure(output, code);
-        if (retry && attempt < MAX_ATTEMPTS && launch === current) {
-          show(t("retryIn", { reason: message, seconds: RETRY_DELAY / 1000 }), "error");
-          setTimeout(() => {
-            if (launch === current) runStreamlink(current, label, baseArgs, attempt + 1, enabledPlayers());
-          }, RETRY_DELAY);
-          return;
-        }
-        current.starting = false;
-        show(t("playFailed", { title: label, reason: message }) + (retry ? ` ${t("retryLater")}` : ""), "error");
-      });
-      child.unref();
+    ipcRenderer.on("player", (event, key, name, details) => {
+      const video = videos.get(key);
+      if (!video) return;
+      if (name === "closed") {
+        log("INFO", `Closed: ${key}`);
+        videos.delete(key);
+        return;
+      }
+      VIDEO_EVENTS[name](video, (msg, type) => { if (latest === key) setStatus(msg, type); }, details);
+    });
+
+    function isFavoriteOf(owner, card) {
+      return readCards(owner.settings.favorites).some(({ id }) => id === card.id);
+    }
+
+    // The stars of the videos follow the favorites
+    function tellFavorites() {
+      for (const [key, { card, profile: owner }] of videos) ipcRenderer.send("favorite", key, isFavoriteOf(owner, card));
     }
 
     let searchTimer;

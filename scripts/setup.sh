@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 #
-# setup.sh — One-time setup for the FS11 Stream GUI.
+# setup.sh — One-time setup for the Streamlink plugin, not needed by the app.
 #
 # Installs the required prerequisites (Homebrew packages + the fs11
-# Streamlink plugin) so the packaged app can play streams in VLC.
+# Streamlink plugin) to play streams in VLC from the command line.
 #
-# Run once before using the app:
+# Run once:
 #   ./scripts/setup.sh
 #
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-echo "==> FS11 Stream GUI setup"
+echo "==> fs11 Streamlink plugin setup"
 
 # --- Check / install Homebrew -------------------------------------------------
 if ! command -v brew >/dev/null 2>&1; then
@@ -44,4 +44,4 @@ cp "$PLUGIN_SRC" "$PLUGIN_DST"
 echo "  ✓ fs11 plugin installed to $PLUGIN_DST"
 
 echo ""
-echo "==> Setup complete. You can now run the FS11 Stream GUI app."
+echo "==> Setup complete."

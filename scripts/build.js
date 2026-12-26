@@ -1,40 +1,32 @@
 #!/usr/bin/env node
 /**
- * build.js — Cross-platform build script for the FS11 Stream GUI.
+ * build.js — Build script for the FS11 Stream GUI.
  *
- * Bundles the NW.js runtime + the app (gui/ + plugins/) into a
- * self-contained, platform-specific executable:
+ * Bundles the Electron runtime and the app (gui/) into a self-contained app for
+ * the platform it runs on:
  *
- *   - macOS:   dist/FS11StreamGUI-macOS.app        (zip -> .app)
- *   - Windows: dist/FS11StreamGUI-win64.exe         (renamed nwjs binary)
- *   - Linux:   dist/FS11StreamGUI-linux-x64         (renamed nwjs binary)
+ *   - macOS:   dist/FS11StreamGUI-macOS.app
+ *   - Windows: dist/win64/FS11StreamGUI.exe, with the files it needs
+ *   - Linux:   dist/linux-x64/FS11StreamGUI, with the files it needs
  *
- * The app source (gui/ + plugins/) goes in an app.nw folder inside the NW.js
- * runtime (package.nw on Windows/Linux). It is not zipped: NW.js would unpack
- * it to the system's temporary folder at each start.
- *
- * The app keeps its files in fs11-data, next to the executable or .app. NW.js
- * finds it from the folder it starts in, so on macOS and Linux the executable
- * is a small script that starts NW.js from there.
+ * The app itself goes in the resources/app folder of the runtime. It keeps its
+ * files in fs11-data, next to the executable or .app.
  *
  * Usage:
- *   node scripts/build.js            # build for the current platform
- *   node scripts/build.js --all      # build for all platforms (CI)
+ *   node scripts/build.js            # build
+ *   node scripts/build.js --package  # and make the zip to distribute
  *   node scripts/build.js --version 0.3.0
- *
- * Requires the `nw` npm package (NW.js runtime) to be installed.
  */
 
 "use strict";
 
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
-const os = require("os");
+const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
-const NW_PKG = path.join(ROOT, "node_modules", "nw");
+const ELECTRON = path.join(ROOT, "node_modules", "electron");
 
 // --- Parse CLI args ----------------------------------------------------------
 const args = process.argv.slice(2);
@@ -42,9 +34,7 @@ const getArg = (name) => {
   const i = args.indexOf(name);
   return i !== -1 && args[i + 1] ? args[i + 1] : null;
 };
-const BUILD_ALL = args.includes("--all");
 const PACKAGE = args.includes("--package");
-const TARGET = getArg("--target"); // macos | win | linux
 // Set by the release workflow; the app shows it in its settings
 const RELEASE = getArg("--version") || process.env.FS11_VERSION || null;
 const VERSION = RELEASE || readVersion();
@@ -57,84 +47,22 @@ function readVersion() {
   }
 }
 
-// --- Locate the NW.js runtime ------------------------------------------------
-// Maps our target names to NW.js platform folder suffixes.
-const TARGET_TO_NW_PLATFORM = {
-  macos: "osx",
-  win: "win",
-  linux: "linux",
-};
-
-function findNwRuntime(target) {
-  // The nw package installs a platform-specific runtime folder like
-  // nwjs-v0.123.0-osx-arm64/ containing nwjs.app (macOS) or the raw binary.
-  const entries = fs.readdirSync(NW_PKG).filter((e) => e.startsWith("nwjs-"));
-  if (entries.length === 0) {
-    throw new Error("NW.js runtime not found. Run `npm install` first.");
-  }
-
-  // When building for a specific target, look for a matching runtime folder.
-  const nwPlatform = TARGET_TO_NW_PLATFORM[target];
-  if (nwPlatform) {
-    const match = entries.find((e) => e.toLowerCase().includes(nwPlatform));
-    if (match) {
-      return path.join(NW_PKG, match);
-    }
-    // No matching runtime installed (e.g. building win on a mac runner).
-    // The CI workflow installs the correct runtime per-platform via npm,
-    // so this only happens for local cross-builds — fall through to the
-    // current-platform runtime with a warning.
-    console.warn(`  ! No ${nwPlatform} runtime found; using current platform runtime`);
-  }
-
-  // Fall back to the current platform's runtime.
-  const platform = process.platform; // darwin | win32 | linux
-  const match = entries.find((e) => {
-    const lower = e.toLowerCase();
-    if (platform === "darwin") return lower.includes("osx");
-    if (platform === "win32") return lower.includes("win");
-    if (platform === "linux") return lower.includes("linux");
-    return false;
-  });
-  const folder = match || entries[0];
-  return path.join(NW_PKG, folder);
+// The Electron runtime for this platform, downloaded the first time
+function findRuntime() {
+  if (!fs.existsSync(ELECTRON)) throw new Error("Electron not found. Run `npm install` first.");
+  execFileSync(process.execPath, [path.join(ELECTRON, "install.js")], { stdio: "inherit" });
+  return path.join(ELECTRON, "dist");
 }
 
-// --- Determine the app.nw contents ------------------------------------------
-function stageApp(nwRuntimeDir) {
-  // The app is packaged as app.nw: a zip of gui/ + plugins/ with a
-  // package.json at the root pointing at index.html.
-  const staging = fs.mkdtempSync(path.join(os.tmpdir(), "fs11-app-"));
-  const appDir = path.join(staging, "app");
-  fs.mkdirSync(appDir, { recursive: true });
-
-  // Copy gui/ contents to the app root
+// Put the app in the `resources` folder of the runtime, in place of Electron's own
+function addApp(resources) {
+  fs.rmSync(path.join(resources, "default_app.asar"), { force: true });
+  const appDir = path.join(resources, "app");
   copyRecursive(path.join(ROOT, "gui"), appDir);
-  if (RELEASE) {
-    const manifest = path.join(appDir, "package.json");
-    const content = JSON.parse(fs.readFileSync(manifest, "utf8"));
-    fs.writeFileSync(manifest, JSON.stringify({ ...content, version: RELEASE }, null, 2) + "\n");
-  }
-  // Copy plugins/ into the app so the GUI can find it bundled
-  copyRecursive(path.join(ROOT, "plugins"), path.join(appDir, "plugins"));
-
-  // Ensure package.json main points at index.html (already set in gui/package.json)
-  return { staging, appDir };
-}
-
-// Write a script that starts the NW.js binary `nwName` next to it, from the
-// folder `appFolder` (relative to the script), or the one the app asks for when
-// it restarts itself.
-function writeLauncher(file, nwName, appFolder) {
-  fs.writeFileSync(file, `#!/bin/sh
-here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
-cd "\${FS11_START_IN:-$here/${appFolder}}" || exit 1
-if [ -w . ]; then
-  export BREAKPAD_DUMP_LOCATION="$PWD/fs11-data/crash"
-fi
-exec "$here/${nwName}" "$@"
-`);
-  fs.chmodSync(file, 0o755);
+  if (!RELEASE) return;
+  const manifest = path.join(appDir, "package.json");
+  const content = JSON.parse(fs.readFileSync(manifest, "utf8"));
+  fs.writeFileSync(manifest, JSON.stringify({ ...content, version: RELEASE }, null, 2) + "\n");
 }
 
 function copyRecursive(src, dest) {
@@ -150,8 +78,7 @@ function copyRecursive(src, dest) {
   }
 }
 
-//
-// `root` is an optional folder name to put everything in.
+// Zip the contents of `dir`. `root` is an optional folder name to put everything in.
 function zipDir(dir, outFile, root = "") {
   // Pure-Node zip implementation (no external `zip` binary needed).
   // Works identically on macOS, Windows, and Linux.
@@ -168,7 +95,7 @@ function zipDir(dir, outFile, root = "") {
 
   for (const { relPath, absPath, isDir, isSymlink, mode } of entries) {
     // ZIP spec: directory entries MUST have a trailing "/" in their name,
-    // otherwise extractors (like NW.js's) treat them as files and fail.
+    // otherwise extractors treat them as files and fail.
     const entryName = isDir ? `${relPath}/` : relPath;
     const nameBuf = Buffer.from(entryName, "utf8");
     const header = Buffer.alloc(30);
@@ -254,7 +181,7 @@ function collectEntries(dir, prefix, out) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
     const absPath = path.join(dir, entry.name);
-    // Use lstat to avoid following symlinks (the NW.js .app bundle contains
+    // Use lstat to avoid following symlinks (the .app bundle contains
     // symlinks like Versions/Current which would otherwise be read as dirs).
     const st = fs.lstatSync(absPath);
     const isDir = st.isDirectory();
@@ -278,139 +205,59 @@ function crc32(buf) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-// --- Build for a specific platform ------------------------------------------
-function buildPlatform(target) {
-  const nwRuntime = findNwRuntime(target);
-  const { staging, appDir } = stageApp(nwRuntime);
-
-  fs.mkdirSync(DIST, { recursive: true });
-
-  if (target === "macos") {
-    buildMacOS(nwRuntime, appDir, staging);
-  } else if (target === "win") {
-    buildWin(nwRuntime, appDir, staging);
-  } else if (target === "linux") {
-    buildLinux(nwRuntime, appDir, staging);
-  }
-
-  // Clean up staging
-  fs.rmSync(staging, { recursive: true, force: true });
-}
-
-function buildMacOS(nwRuntime, appDir, staging) {
-  // nwRuntime contains nwjs.app/
-  const nwApp = path.join(nwRuntime, "nwjs.app");
-  if (!fs.existsSync(nwApp)) {
-    throw new Error(`macOS NW.js runtime not found at ${nwApp}`);
-  }
-
+// --- Build -------------------------------------------------------------------
+function buildMacOS(runtime) {
   const outApp = path.join(DIST, "FS11StreamGUI-macOS.app");
   fs.rmSync(outApp, { recursive: true, force: true });
-
-  // Copy the .app bundle and add our launcher
-  execSync(`cp -R "${nwApp}" "${outApp}"`, { stdio: "inherit" });
-
-  const exeDir = path.join(outApp, "Contents", "MacOS");
-  writeLauncher(path.join(exeDir, "FS11StreamGUI"), "nwjs", "../../..");
-
-  // Put the app into Resources
-  copyRecursive(appDir, path.join(outApp, "Contents", "Resources", "app.nw"));
-
-  // Update Info.plist with our name/version
-  updatePlist(outApp, nwRuntime.includes("arm64") ? "arm64" : "x86_64");
-
-  // Neither the bundle nor the NW.js framework in it has a valid signature any
-  // more. Downloaded, it would be reported as damaged, and macOS would end
-  // the videos (streamlink) when the app is closed.
-  if (process.platform === "darwin") {
-    execSync(`codesign --force --deep --sign - "${outApp}"`, { stdio: "inherit" });
-  } else {
-    console.warn("  ! Not signed (needs macOS): videos will stop when the app is closed");
-  }
-
+  execFileSync("cp", ["-R", path.join(runtime, "Electron.app"), outApp], { stdio: "inherit" });
+  const contents = path.join(outApp, "Contents");
+  fs.renameSync(path.join(contents, "MacOS", "Electron"), path.join(contents, "MacOS", "FS11StreamGUI"));
+  addApp(path.join(contents, "Resources"));
+  updatePlist(path.join(contents, "Info.plist"));
+  // The signature is no longer valid: downloaded, the app would be reported as damaged
+  execFileSync("codesign", ["--force", "--deep", "--sign", "-", outApp], { stdio: "inherit" });
   console.log(`✓ Built macOS app: ${outApp}`);
 }
 
-function updatePlist(appPath, arch) {
-  const plistPath = path.join(appPath, "Contents", "Info.plist");
-  if (!fs.existsSync(plistPath)) return;
-  let plist = fs.readFileSync(plistPath, "utf8");
-  plist = plist.replace(/<key>CFBundleName<\/key>\s*<string>[^<]*<\/string>/,
-    `<key>CFBundleName</key>\n    <string>FS11 Stream GUI</string>`);
-  plist = plist.replace(/<key>CFBundleDisplayName<\/key>\s*<string>[^<]*<\/string>/,
-    `<key>CFBundleDisplayName</key>\n    <string>FS11 Stream GUI</string>`);
-  plist = plist.replace(/<key>CFBundleExecutable<\/key>\s*<string>[^<]*<\/string>/,
-    `<key>CFBundleExecutable</key>\n    <string>FS11StreamGUI</string>\n    ` +
-    // The executable is a script: say which processor the app is for
-    `<key>LSArchitecturePriority</key>\n    <array><string>${arch}</string></array>`);
-  plist = plist.replace(/<key>CFBundleShortVersionString<\/key>\s*<string>[^<]*<\/string>/,
-    `<key>CFBundleShortVersionString</key>\n    <string>${VERSION}</string>`);
-  plist = plist.replace(/<key>CFBundleVersion<\/key>\s*<string>[^<]*<\/string>/,
-    `<key>CFBundleVersion</key>\n    <string>${VERSION}</string>`);
-  fs.writeFileSync(plistPath, plist);
+function updatePlist(file) {
+  let plist = fs.readFileSync(file, "utf8");
+  const values = {
+    CFBundleName: "FS11 Stream GUI",
+    CFBundleDisplayName: "FS11 Stream GUI",
+    CFBundleExecutable: "FS11StreamGUI",
+    CFBundleIdentifier: "io.github.damienjacinto.fs11-stream-gui",
+    CFBundleShortVersionString: VERSION,
+    CFBundleVersion: VERSION,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    const entry = new RegExp(`(<key>${key}</key>\\s*<string>)[^<]*`);
+    if (!entry.test(plist)) throw new Error(`${key} not found in ${file}`);
+    plist = plist.replace(entry, (match, start) => start + value);
+  }
+  fs.writeFileSync(file, plist);
 }
 
-function buildWin(nwRuntime, appDir, staging) {
-  // Windows runtime: nw.exe at the root of nwRuntime.
-  // IMPORTANT: nw.exe depends on the DLLs in the runtime folder
-  // (nw_elf.dll, chrome_elf.dll, ffmpeg.dll, ...), so the ENTIRE runtime
-  // must be distributed together — not just the exe.
-  const nwExe = path.join(nwRuntime, "nw.exe");
-  if (!fs.existsSync(nwExe)) {
-    throw new Error(`Windows NW.js runtime not found at ${nwExe}`);
-  }
-
-  // Stage the whole runtime into a dist folder, renaming the exe
-  const winDir = path.join(DIST, "win64");
-  fs.rmSync(winDir, { recursive: true, force: true });
-  copyRecursive(nwRuntime, winDir);
-
-  // Rename nw.exe -> FS11StreamGUI.exe
-  const renamedExe = path.join(winDir, "FS11StreamGUI.exe");
-  fs.renameSync(path.join(winDir, "nw.exe"), renamedExe);
-
-  // Put the app in package.nw next to the exe.
-  // NOTE: on Windows/Linux NW.js looks for "package.nw" (NOT "app.nw",
-  // which is only used inside the macOS .app bundle).
-  copyRecursive(appDir, path.join(winDir, "package.nw"));
-
-  console.log(`✓ Built Windows runtime: ${winDir}`);
-  console.log(`  (distribute the whole ${path.basename(winDir)} folder)`);
+// The executable needs the files around it, so the whole folder is distributed
+function buildWin(runtime) {
+  const outDir = path.join(DIST, "win64");
+  fs.rmSync(outDir, { recursive: true, force: true });
+  copyRecursive(runtime, outDir);
+  fs.renameSync(path.join(outDir, "electron.exe"), path.join(outDir, "FS11StreamGUI.exe"));
+  addApp(path.join(outDir, "resources"));
+  console.log(`✓ Built Windows app: ${outDir}`);
 }
 
-function buildLinux(nwRuntime, appDir, staging) {
-  // Linux runtime: nw executable at the root of nwRuntime.
-  // IMPORTANT: the nw binary depends on the shared libraries (.so files)
-  // in the runtime folder, so the ENTIRE runtime must be distributed
-  // together — not just the binary.
-  const nwExe = path.join(nwRuntime, "nw");
-  if (!fs.existsSync(nwExe)) {
-    throw new Error(`Linux NW.js runtime not found at ${nwExe}`);
-  }
-
-  // Stage the whole runtime into a dist folder, renaming the binary
-  const linuxDir = path.join(DIST, "linux-x64");
-  fs.rmSync(linuxDir, { recursive: true, force: true });
-  copyRecursive(nwRuntime, linuxDir);
-
-  fs.chmodSync(path.join(linuxDir, "nw"), 0o755);
-  writeLauncher(path.join(linuxDir, "FS11StreamGUI"), "nw", ".");
-
-  // Put the app in package.nw next to the executable.
-  // NOTE: on Windows/Linux NW.js looks for "package.nw" (NOT "app.nw",
-  // which is only used inside the macOS .app bundle).
-  copyRecursive(appDir, path.join(linuxDir, "package.nw"));
-
-  console.log(`✓ Built Linux runtime: ${linuxDir}`);
-  console.log(`  (distribute the whole ${path.basename(linuxDir)} folder)`);
+function buildLinux(runtime) {
+  const outDir = path.join(DIST, "linux-x64");
+  fs.rmSync(outDir, { recursive: true, force: true });
+  copyRecursive(runtime, outDir);
+  fs.renameSync(path.join(outDir, "electron"), path.join(outDir, "FS11StreamGUI"));
+  addApp(path.join(outDir, "resources"));
+  console.log(`✓ Built Linux app: ${outDir}`);
 }
 
 // --- Package the build output into a distributable archive -------------------
-// Creates a single archive per platform containing the executable and app.nw.
-// Uses the pure-Node zipDir() so it works on macOS, Windows, and Linux.
 function packageTarget(target) {
-  fs.mkdirSync(DIST, { recursive: true });
-
   if (target === "macos") {
     // The .app bundle is already built; zip the whole bundle.
     const appBundle = path.join(DIST, "FS11StreamGUI-macOS.app");
@@ -421,7 +268,7 @@ function packageTarget(target) {
     zipDir(appBundle, out, path.basename(appBundle));
     console.log(`✓ Packaged macOS: ${out}`);
   } else if (target === "win") {
-    // Zip the whole Windows runtime folder (exe + all DLLs + app.nw)
+    // Zip the whole Windows runtime folder (exe + all DLLs + app)
     const winDir = path.join(DIST, "win64");
     if (!fs.existsSync(winDir)) {
       throw new Error("Windows runtime folder not found (run build first)");
@@ -430,7 +277,7 @@ function packageTarget(target) {
     zipDir(winDir, out);
     console.log(`✓ Packaged Windows: ${out}`);
   } else if (target === "linux") {
-    // Zip the whole Linux runtime folder (binary + all .so files + app.nw)
+    // Zip the whole Linux runtime folder (binary + all .so files + app)
     const linuxDir = path.join(DIST, "linux-x64");
     if (!fs.existsSync(linuxDir)) {
       throw new Error("Linux runtime folder not found (run build first)");
@@ -442,40 +289,12 @@ function packageTarget(target) {
 }
 
 // --- Main ---------------------------------------------------------------------
-function main() {
-  console.log(`FS11 Stream GUI build v${VERSION}`);
-  console.log(`Platform: ${process.platform} (${process.arch})`);
+const TARGETS = { darwin: "macos", win32: "win", linux: "linux" };
+const BUILDERS = { macos: buildMacOS, win: buildWin, linux: buildLinux };
 
-  let targets;
-  if (BUILD_ALL) {
-    targets = ["macos", "win", "linux"];
-  } else if (TARGET) {
-    targets = [TARGET];
-  } else {
-    targets = [currentTarget()];
-  }
-
-  for (const target of targets) {
-    console.log(`\n--- Building ${target} ---`);
-    try {
-      buildPlatform(target);
-      if (PACKAGE) {
-        packageTarget(target);
-      }
-    } catch (err) {
-      console.error(`✗ Failed to build ${target}: ${err.message}`);
-      if (!BUILD_ALL) process.exit(1);
-    }
-  }
-
-  console.log(`\n✓ Build complete. Artifacts in ${DIST}`);
-}
-
-function currentTarget() {
-  if (process.platform === "darwin") return "macos";
-  if (process.platform === "win32") return "win";
-  if (process.platform === "linux") return "linux";
-  throw new Error(`Unsupported platform: ${process.platform}`);
-}
-
-main();
+const target = TARGETS[process.platform];
+if (!target) throw new Error(`Unsupported platform: ${process.platform}`);
+console.log(`FS11 Stream GUI build v${VERSION} for ${target} (${process.arch})`);
+fs.mkdirSync(DIST, { recursive: true });
+BUILDERS[target](findRuntime());
+if (PACKAGE) packageTarget(target);

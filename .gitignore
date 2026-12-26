@@ -9,10 +9,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 
-# NW.js build artifacts
+# Build artifacts
 build/
 dist/
-*.nw
 *.app
 
 # OS / editor
