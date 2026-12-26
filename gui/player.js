@@ -249,17 +249,39 @@ video.addEventListener("pause", () => {
   wake();
 });
 video.addEventListener("volumechange", () => { if (!tv) showOwnVolume(); });
-$("volume").addEventListener("input", () => {
-  if (tv) return;
-  video.volume = Number($("volume").value);
-  video.muted = false;
-});
-$("volume").addEventListener("change", () => {
-  if (tv) {
-    if (tv.isMuted) window.app.controlTv("muted", false);
-    window.app.controlTv("volume", Number($("volume").value));
+// A TV gets the last one asked for, a few times per second at most
+const TV_VOLUME_EVERY = 200; // ms
+let volumeTimer = null;
+function setVolume(volume) {
+  if (!tv) {
+    video.volume = volume;
+    video.muted = false;
+    return;
   }
-  $("volume").blur();
+  if (tv.isMuted) window.app.controlTv("muted", false);
+  Object.assign(tv, { volume, isMuted: false });
+  showVolume(tv);
+  volumeTimer ??= setTimeout(() => {
+    volumeTimer = null;
+    if (tv) window.app.controlTv("volume", tv.volume);
+  }, TV_VOLUME_EVERY);
+}
+$("volume").addEventListener("input", () => setVolume(Number($("volume").value)));
+$("volume").addEventListener("change", () => $("volume").blur());
+
+// The wheel: up is louder, whichever way the system scrolls. A notch of a mouse
+// counts for at least 2 %, while a trackpad sends many small moves.
+let lastWheel = 0;
+document.addEventListener("wheel", (e) => {
+  if (e.ctrlKey || !e.deltaY || !$("tvs").hidden) return;
+  const isNotch = e.timeStamp - lastWheel > 50;
+  lastWheel = e.timeStamp;
+  const size = Math.min(Math.max(Math.abs(e.deltaY) / 2000, isNotch ? 0.02 : 0), 0.05);
+  const isUp = (e.deltaY < 0) !== film.isScrollInverted;
+  const { volume, isMuted } = tv || { volume: video.volume, isMuted: video.muted };
+  if (isMuted && !isUp) return;
+  setVolume(Math.min(Math.max(0, (isMuted ? 0 : volume) + (isUp ? size : -size)), 1));
+  wake();
 });
 video.addEventListener("click", togglePlay);
 video.addEventListener("dblclick", toggleFull);
@@ -531,6 +553,7 @@ const TV_EVENTS = {
     showPlaying(!tv.isPaused);
   },
   volume({ level, isMuted }) {
+    if (volumeTimer) return; // about to change
     Object.assign(tv, { volume: level, isMuted });
     showVolume(tv);
   },
