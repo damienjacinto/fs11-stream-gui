@@ -1700,6 +1700,14 @@
                 <div class="list"></div>
                 <div class="note" id="players-note" role="status"></div>
               </div>
+              <div class="setting">
+                <div class="label" data-i18n="onTop"></div>
+                <div class="note" data-i18n="onTopHelp"></div>
+                <div class="versions" id="on-top-choice">
+                  <button type="button" class="nav-btn" data-on-top="true" data-i18n="playerOn"></button>
+                  <button type="button" class="nav-btn" data-on-top="false" data-i18n="playerOff"></button>
+                </div>
+              </div>
             </div>
             <div class="tab" data-tab="application" hidden>
               <div class="note" data-i18n="sharedHelp"></div>
@@ -1892,6 +1900,22 @@
           log("INFO", `Audio: ${audio}`);
           saveSetting("audio", audio);
           markAudio();
+        });
+      }
+
+      const onTopButtons = form.querySelectorAll("#on-top-choice button");
+      const markOnTop = () => {
+        for (const button of onTopButtons) button.classList.toggle("active", button.dataset.onTop === String(isOnTop()));
+      };
+      markOnTop();
+      for (const button of onTopButtons) {
+        button.addEventListener("click", () => {
+          const on = button.dataset.onTop === "true";
+          if (on === isOnTop()) return;
+          log("INFO", `Videos always on top: ${on}`);
+          saveSetting("onTop", on);
+          ipcRenderer.send("on-top", on); // for the videos already open
+          markOnTop();
         });
       }
 
@@ -2643,6 +2667,9 @@
       focusEl(row.firstChild);
     }
 
+    // Whether the windows of the videos stay above those of the other apps
+    const isOnTop = () => settings.onTop === true;
+
     // `episode` is { version, number } for series, null for films, which can
     // start `from` a number of seconds.
     function launchStream(card, episode = null, from = 0) {
@@ -2669,6 +2696,7 @@
         order: enabledPlayers(),
         from: Math.max(0, from - 10), // a reminder of what came before
         isTv: isTvMode(),
+        isOnTop: isOnTop(),
         isFavorite: isFavorite(card),
         language,
       });

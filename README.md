@@ -29,6 +29,9 @@ npm start
 - **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
   series, each season is a favorite of its own. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
+- **Play on TV**: a button of the video plays it on a TV with Chromecast, on the same network. The window
+  becomes its remote: pause, position, audio, subtitles, volume. The TV gets the video from the
+  computer, which must stay on
 - **Keyboard / remote**: arrows move, Enter (OK) opens, Escape or Backspace goes back
 - **TV mode**: larger text, full screen, and videos open full screen (remembered at next start).
   F11 or Alt+Enter switches it on or off, Escape leaves it
@@ -42,7 +45,7 @@ npm start
 - **Audio**: films play in French, or in their original version if chosen in *Settings*, when they
   have it. Series follow the version chosen above the episodes
 - **Players**: videos play from Vidzy, then from Uqload if that fails. The *Playback* section of the
-  settings changes the order or turns one off
+  settings changes the order or turns one off, and can keep the video windows above all the others
 - **Files**: settings, logs and the browser's own files are all in one `fs11-data` folder next to
   the app (at the root of the repo when run from source). *Settings* can put that folder
   somewhere else; the app then restarts, and only that choice stays in the default one
@@ -68,6 +71,7 @@ for Uqload), chooses the best picture and the sound, and loads ahead.
 | `gui/index.html` | Main window: lists, search, favorites, profiles, settings |
 | `gui/player.html`, `player.js` | Window of a video |
 | `gui/source.js`, `relay.js`, `sound.js` | Find the video, relay it, choose its sound |
+| `gui/cast.js` | Finds the TVs and controls them |
 | `gui/data.js` | Data folder and settings file |
 | `gui/messages.js` | Texts, in English and French |
 | `scripts/build.js` | Makes the app for macOS, Windows or Linux |

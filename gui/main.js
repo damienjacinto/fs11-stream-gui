@@ -1,12 +1,13 @@
 // The main process: opens the window of the app (index.html) and one more for
 // each video (player.html), and passes messages between them.
 "use strict";
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, powerSaveBlocker, screen, shell } = require("electron");
 const path = require("node:path");
 const manifest = require("./package.json");
 const { findDataDir } = require("./data.js");
 const { findVideo } = require("./source.js");
 const { openVideo } = require("./relay.js");
+const { findDevices, CastSession } = require("./cast.js");
 
 // The folder that contains the app: the one of the .app on macOS, or the root of
 // the repository when run from the source
@@ -28,7 +29,7 @@ app.setPath("userData", path.join(data.dataDir, "browser"));
 let mainWindow = null;
 let isHidden = false; // closed by the user while a video goes on
 let isQuitting = false;
-const players = new Map(); // { film, window, video } by the id of the page
+const players = new Map(); // { film, window, video, tv } by the id of the page
 
 function tellMain(...message) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(...message);
@@ -93,6 +94,7 @@ function openPlayer(film) {
     minWidth: 480,
     minHeight: 270,
     fullscreen: film.isTv,
+    alwaysOnTop: film.isOnTop,
     backgroundColor: "#000000",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -102,9 +104,11 @@ function openPlayer(film) {
   });
   keepOnPage(window);
   const { id } = window.webContents;
-  players.set(id, { film, window, video: null });
+  players.set(id, { film, window, video: null, tv: null });
   window.on("closed", () => {
-    players.get(id).video?.close();
+    const { video, tv } = players.get(id);
+    tv?.session.close();
+    video?.close();
     players.delete(id);
     tellMain("player", film.key, "closed");
     // Time for the main window to save what it was told
@@ -131,6 +135,9 @@ ipcMain.handle("choose-folder", async () => {
   return filePaths[0] || "";
 });
 ipcMain.on("play", (event, film) => openPlayer(film));
+ipcMain.on("on-top", (event, on) => {
+  for (const { window } of players.values()) window.setAlwaysOnTop(on);
+});
 ipcMain.on("show-player", (event, key) => {
   const window = playerWithKey(key)?.window;
   if (window?.isMinimized()) window.restore();
@@ -171,11 +178,107 @@ ipcMain.on("window", (event, action) => {
   else if (action === "leave-fullscreen") window?.setFullScreen(false);
 });
 
+// --- On a TV ---------------------------------------------------------------------
+let devices = []; // the last ones found
+const sessions = new Set(); // the TVs in use
+
+ipcMain.handle("find-tvs", async () => {
+  devices = await findDevices();
+  log("INFO", `TVs found: ${devices.length}`);
+  return devices.map(({ id, name }) => ({ id, name }));
+});
+
+// Resolves to whether the TV is ready for the video
+ipcMain.handle("open-tv", async (event, deviceId) => {
+  const entry = players.get(event.sender.id);
+  const device = devices.find(({ id }) => id === deviceId);
+  if (!device) return false;
+  // Another of our videos there leaves it to this one
+  for (const { tv } of players.values()) if (tv?.device.host === device.host) tv.session.end();
+  const session = new CastSession(device);
+  const tv = { device, session, ip: null };
+  entry.tv = tv;
+  sessions.add(session);
+  // The TV gets the video from this computer, which must not go to sleep
+  const blocker = powerSaveBlocker.start("prevent-app-suspension");
+  const tell = (name, details) => {
+    if (entry.tv === tv && !entry.window.isDestroyed()) entry.window.webContents.send("tv", name, details);
+  };
+  session.on("status", (status) => tell("status", status));
+  session.on("volume", (volume) => tell("volume", volume));
+  session.on("end", ({ error, reason }) => {
+    log(error ? "ERROR" : "INFO", `TV: ${error ? error.message : reason}`);
+    sessions.delete(session);
+    powerSaveBlocker.stop(blocker);
+    tell("end", { isLost: Boolean(error) });
+    if (entry.tv === tv) {
+      entry.tv = null;
+      entry.video?.unshare();
+    }
+  });
+  try {
+    tv.ip = await session.open();
+    return true;
+  } catch (err) {
+    log("ERROR", `TV: ${err.message}`);
+    session.end(err);
+    return false;
+  }
+});
+
+// `sound` and `subtitle` are indexes in those of the video. Resolves to whether it worked.
+ipcMain.handle("load-on-tv", async (event, { sound, subtitle, position, isPaused }) => {
+  const { film, video, tv } = players.get(event.sender.id);
+  if (!video || !tv) return false;
+  try {
+    const { sounds, subtitles } = await video.share(tv.ip, tv.device.host);
+    await tv.session.load({
+      url: sounds[sound],
+      title: film.title,
+      position,
+      isPaused,
+      subtitle,
+      subtitles: video.subtitles.map((track, i) => ({ ...track, url: subtitles[i] })),
+    });
+    log("INFO", `TV: playing with ${video.player}`);
+    return true;
+  } catch (err) {
+    log("ERROR", `TV: ${err.message}`);
+    return false;
+  }
+});
+
+ipcMain.on("control-tv", (event, action, value) => {
+  const session = players.get(event.sender.id)?.tv?.session;
+  const actions = {
+    play: () => session.play(),
+    pause: () => session.pause(),
+    goTo: () => session.goTo(value),
+    refresh: () => session.refresh(),
+    subtitle: () => session.showSubtitle(value),
+    volume: () => session.setVolume(value),
+    muted: () => session.setMuted(value),
+    close: () => session.close(),
+  };
+  if (session) actions[action]().catch((err) => log("ERROR", `TV, ${action}: ${err.message}`));
+});
+
 // --- Start -------------------------------------------------------------------
 if (app.requestSingleInstanceLock()) {
   app.on("second-instance", showMain);
   app.on("activate", showMain);
-  app.on("before-quit", () => { isQuitting = true; });
+  app.on("before-quit", (event) => {
+    isQuitting = true;
+    if (!sessions.size) return;
+    // Stop the videos on the TVs first
+    event.preventDefault();
+    const closed = Promise.all([...sessions].map((session) => session.close()));
+    const tooLong = new Promise((resolve) => setTimeout(resolve, 2000));
+    Promise.race([closed, tooLong]).then(() => {
+      sessions.clear();
+      app.quit();
+    });
+  });
   app.on("window-all-closed", () => app.quit());
   // The Mac needs a menu for the shortcuts of the text boxes
   Menu.setApplicationMenu(process.platform === "darwin"

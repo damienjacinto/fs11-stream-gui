@@ -21,6 +21,10 @@ let startedAt = 0; // when this source showed its first one, or 0
 let startTimer;
 let sound = 0;
 let subtitle = -1;
+let length = 0; // of the video, in seconds
+// The TV that plays the video instead of this window, or null:
+// { id, name, isPaused, isPlaying, at, volume, isMuted, hasPlayed, isRetry }
+let tv = null;
 
 function t(key, values = {}) {
   const text = MESSAGES[film.language][key] || MESSAGES.en[key] || key;
@@ -45,8 +49,7 @@ async function open(players) {
   startedAt = 0;
   isReady = false;
   clearTimeout(startTimer);
-  video.removeAttribute("src");
-  video.load();
+  unload();
   const found = await window.app.open(players);
   if (!found) return;
   if (found.error) {
@@ -59,11 +62,20 @@ async function open(players) {
   load();
 }
 
-function load() {
+function unload() {
+  video.removeAttribute("src");
+  video.load();
+}
+
+function load({ isPaused = false } = {}) {
   const { sounds, url } = source;
   isReady = false;
-  video.src = sounds.length ? sounds[sound].url : url;
-  video.play().catch(() => {}); // told by the "error" event
+  if (tv) {
+    loadOnTv(isPaused);
+  } else {
+    video.src = sounds.length ? sounds[sound].url : url;
+    if (!isPaused) video.play().catch(() => {}); // told by the "error" event
+  }
   // A server can also keep the player waiting without any error
   clearTimeout(startTimer);
   startTimer = setTimeout(giveUp, left.length ? START_TIMEOUT : LAST_START_TIMEOUT);
@@ -71,6 +83,10 @@ function load() {
 
 function giveUp() {
   if (!source) return;
+  if (tv && !tv.hasPlayed) {
+    retryTv();
+    return;
+  }
   const { player } = source;
   // Links expire, after 4 hours on Vidzy: get another one from the same player
   if (startedAt && Date.now() - startedAt > WORKED) {
@@ -87,8 +103,7 @@ function giveUp() {
 function fail(reason) {
   clearTimeout(startTimer);
   source = null;
-  video.removeAttribute("src");
-  video.load();
+  unload();
   show(t(reason), true);
   window.app.tell("failed", { reason });
   wake();
@@ -102,31 +117,74 @@ $("retry").addEventListener("click", () => {
 // --- Playing -----------------------------------------------------------------
 let saved = null; // the last position told
 function savePosition() {
-  if (!isReady || !video.duration) return;
+  if (!isReady || !length) return;
   saved = position;
-  window.app.tell("position", { position, length: video.duration });
+  window.app.tell("position", { position, length });
 }
 
-const canSeek = () => Boolean(source && video.duration);
+const isPaused = () => (tv ? tv.isPaused : video.paused);
+const canSeek = () => Boolean(source && length);
 function goTo(seconds) {
   if (!canSeek()) return;
-  position = Math.min(Math.max(0, seconds), video.duration - 1); // also if it needs a new link to get there
-  video.currentTime = position;
+  position = Math.min(Math.max(0, seconds), length - 1); // also if it needs a new link to get there
+  if (!tv) {
+    video.currentTime = position;
+    return;
+  }
+  tv.at = Date.now();
+  window.app.controlTv("goTo", position);
+  showPosition();
 }
 const jump = (seconds) => {
-  goTo(video.currentTime + seconds);
+  goTo((tv ? position : video.currentTime) + seconds);
   wake();
 };
 const togglePlay = () => {
   if (!source) return;
-  if (video.paused) video.play().catch(() => {});
+  if (tv) window.app.controlTv(tv.isPaused ? "play" : "pause");
+  else if (video.paused) video.play().catch(() => {});
   else video.pause();
 };
-const toggleMute = () => { video.muted = !video.muted; };
+const toggleMute = () => {
+  if (tv) window.app.controlTv("muted", !tv.isMuted);
+  else video.muted = !video.muted;
+};
 const toggleFull = () => window.app.window("fullscreen");
 
-function showTime(seconds = video.currentTime) {
-  $("time").textContent = `${format(seconds)} / ${format(video.duration || 0)}`;
+function showTime(seconds) {
+  $("time").textContent = `${format(seconds)} / ${format(length)}`;
+}
+
+function setLength(seconds) {
+  length = seconds;
+  seek.max = Math.floor(seconds);
+}
+
+// Where the video is, on screen, and saved from time to time
+function showPosition() {
+  if (saved === null) saved = position;
+  if (Math.abs(position - saved) >= SAVE_EVERY) savePosition();
+  if (isSeeking) return;
+  seek.value = Math.floor(position);
+  showTime(position);
+}
+
+// The video shows, here or on the TV
+function played() {
+  clearTimeout(startTimer);
+  show(tv ? t("onTv", { name: tv.name }) : "");
+  isReady = true;
+  if (!startedAt) startedAt = Date.now();
+  if (isStarted) return;
+  isStarted = true;
+  window.app.tell("started", { player: source.player });
+}
+
+function finished() {
+  position = length;
+  savePosition();
+  window.app.tell("finished");
+  window.app.window("close");
 }
 
 let isSeeking = false; // with the bar
@@ -142,59 +200,67 @@ seek.addEventListener("change", () => {
 });
 
 video.addEventListener("loadedmetadata", () => {
-  if (position) video.currentTime = position;
+  video.currentTime = position;
 });
 video.addEventListener("durationchange", () => {
-  if (Number.isFinite(video.duration)) seek.max = Math.floor(video.duration);
+  if (Number.isFinite(video.duration)) setLength(video.duration);
 });
 video.addEventListener("playing", () => {
-  if (!source || video.seeking) return;
-  clearTimeout(startTimer);
-  show("");
-  isReady = true;
-  if (!startedAt) startedAt = Date.now();
-  if (isStarted) return;
-  isStarted = true;
-  window.app.tell("started", { player: source.player });
+  if (source && !tv && !video.seeking) played();
 });
 video.addEventListener("timeupdate", () => {
-  if (!isReady || video.seeking) return;
+  if (tv || !isReady || video.seeking) return;
   position = video.currentTime;
-  if (saved === null) saved = position;
-  if (Math.abs(position - saved) >= SAVE_EVERY) savePosition();
-  if (isSeeking) return;
-  seek.value = Math.floor(position);
-  showTime();
+  showPosition();
 });
-video.addEventListener("waiting", () => { if (source) show(t("loading")); });
-video.addEventListener("seeked", () => { if (isReady && video.paused) show(""); });
+video.addEventListener("waiting", () => { if (source && !tv) show(t("loading")); });
+video.addEventListener("seeked", () => {
+  if (!source || tv || !video.paused) return;
+  // Nothing says that it plays when it was asked to wait
+  clearTimeout(startTimer);
+  isReady = true;
+  if (!isLeavingTv) show("");
+  showPosition();
+});
 video.addEventListener("error", () => {
-  if (source) giveUp();
+  if (source && !tv) giveUp();
 });
-video.addEventListener("ended", () => {
-  position = video.duration;
-  savePosition();
-  window.app.tell("finished");
-  window.app.window("close");
-});
+video.addEventListener("ended", finished);
 window.addEventListener("pagehide", savePosition);
 
 // --- Controls ----------------------------------------------------------------
-video.addEventListener("play", () => { $("play").textContent = "❚❚"; });
+function showPlaying(isPlaying) {
+  $("play").textContent = isPlaying ? "❚❚" : "▶";
+}
+function showVolume({ volume, isMuted }) {
+  $("mute").classList.toggle("off", isMuted || !volume);
+  $("volume").value = isMuted ? 0 : volume;
+}
+const showOwnVolume = () => showVolume({ volume: video.volume, isMuted: video.muted });
+
+video.addEventListener("play", () => {
+  isLeavingTv = false;
+  showPlaying(true);
+});
 video.addEventListener("pause", () => {
-  $("play").textContent = "▶";
+  if (tv) return;
+  showPlaying(false);
   savePosition();
   wake();
 });
-video.addEventListener("volumechange", () => {
-  $("mute").classList.toggle("off", video.muted || !video.volume);
-  $("volume").value = video.muted ? 0 : video.volume;
-});
+video.addEventListener("volumechange", () => { if (!tv) showOwnVolume(); });
 $("volume").addEventListener("input", () => {
+  if (tv) return;
   video.volume = Number($("volume").value);
   video.muted = false;
 });
-$("volume").addEventListener("change", () => $("volume").blur());
+$("volume").addEventListener("change", () => {
+  if (tv) {
+    if (tv.isMuted) window.app.controlTv("muted", false);
+    window.app.controlTv("volume", Number($("volume").value));
+  }
+  $("volume").blur();
+});
 video.addEventListener("click", togglePlay);
 video.addEventListener("dblclick", toggleFull);
 $("play").addEventListener("click", togglePlay);
@@ -219,7 +285,7 @@ function wake() {
   document.body.classList.remove("idle");
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (video.paused || !source || isSeeking) return;
+    if (tv || !$("tvs").hidden || video.paused || !source || isSeeking) return;
     document.activeElement.blur();
     document.body.classList.add("idle");
   }, 3000);
@@ -229,7 +295,8 @@ document.addEventListener("focusin", wake);
 
 // Up and down reach the controls and leave them, for a remote; left and right
 // then move between them. Otherwise, they skip through the video.
-const focusable = () => [...document.querySelectorAll(".row button, .row select, #volume")].filter((el) => !el.hidden);
+const focusable = () => [...($("tvs").hidden ? $("controls") : $("tvs")).querySelectorAll("button, select, #volume")]
+  .filter((el) => !el.hidden);
 function moveFocus(step) {
   const list = focusable();
   const at = list.indexOf(document.activeElement);
@@ -250,8 +317,8 @@ document.addEventListener("keydown", (e) => {
     },
     ArrowLeft: () => (inControls ? moveFocus(-1) : jump(-SKIP)),
     ArrowRight: () => (inControls ? moveFocus(1) : jump(SKIP)),
-    ArrowUp: () => { if (inControls) el.blur(); else $("play").focus(); },
-    ArrowDown: () => { if (inControls) el.blur(); else $("play").focus(); },
+    ArrowUp: () => leaveOrReach(inControls, -1),
+    ArrowDown: () => leaveOrReach(inControls, 1),
     f: toggleFull,
     F11: toggleFull,
     m: toggleMute,
@@ -268,9 +335,16 @@ document.addEventListener("keydown", (e) => {
   wake();
 });
 
-// Out of the controls, then of the video in TV mode or of full screen otherwise
+function leaveOrReach(inControls, step) {
+  if (!$("tvs").hidden) moveFocus(step); // a list
+  else if (inControls) document.activeElement.blur();
+  else $("play").focus();
+}
+
+// Out of the list of TVs or of the controls, then of the video in TV mode or of full screen otherwise
 function goBack() {
-  if (focusable().includes(document.activeElement)) document.activeElement.blur();
+  if (!$("tvs").hidden) closeTvs();
+  else if (focusable().includes(document.activeElement)) document.activeElement.blur();
   else window.app.window(film.isTv ? "close" : "leave-fullscreen");
 }
 
@@ -320,13 +394,162 @@ $("sound").addEventListener("change", () => {
   $("sound").blur();
   if (!source) return;
   show(t("loading"));
-  load();
+  load({ isPaused: Boolean(tv) && tv.isPaused });
 });
 $("subtitles").addEventListener("change", () => {
   subtitle = Number($("subtitles").value);
   $("subtitles").blur();
   showSubtitle();
+  if (tv) window.app.controlTv("subtitle", subtitle);
 });
+
+// --- On a TV -----------------------------------------------------------------
+// The TV gets the video from this computer, and this window becomes its remote.
+const REFRESH_EVERY = 10000; // ms
+let isLeavingTv = false; // back here, waiting to play again, with its message on screen
+let search = 0; // the number of the last one
+
+async function searchTvs() {
+  const current = ++search;
+  $("tvs").hidden = false;
+  $("tv-list").textContent = "";
+  $("tv-note").textContent = t("searchingTvs");
+  $("tv-cancel").focus();
+  const found = await window.app.findTvs();
+  if (current !== search || $("tvs").hidden) return;
+  $("tv-note").textContent = found.length ? "" : t("noTv");
+  for (const { id, name } of found) {
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.addEventListener("click", () => {
+      closeTvs();
+      goToTv(id, name);
+    });
+    $("tv-list").append(button);
+  }
+  if (found.length) $("tv-list").firstChild.focus();
+}
+
+function closeTvs() {
+  $("tvs").hidden = true;
+  $("tv").focus();
+}
+
+function showTv() {
+  $("tv").classList.toggle("active", Boolean(tv));
+  $("tv").title = t(tv ? "stopTv" : "playOnTv");
+  $("tv").setAttribute("aria-label", $("tv").title);
+}
+
+async function goToTv(id, name, { isRetry = false, wasPaused = video.paused } = {}) {
+  if (!source) return;
+  savePosition();
+  const current = {
+    id, name, isPaused: wasPaused, isPlaying: false, at: 0, volume: 1, isMuted: false, hasPlayed: false, isRetry,
+  };
+  tv = current;
+  isLeavingTv = false;
+  clearTimeout(startTimer);
+  unload();
+  isReady = false;
+  showTv();
+  show(t("openingTv", { name }));
+  const isOpen = await window.app.openTv(id);
+  if (tv !== current || current.isOver) return; // left meanwhile
+  if (!isOpen) retryTv();
+  else if (source) load({ isPaused: wasPaused });
+}
+
+// The TV did not show the video. One that was asleep can close it while it wakes
+// up, so try twice. Then, it is more likely the network than the video, which plays here.
+async function retryTv() {
+  const failed = tv;
+  const { id, name, isPaused, isRetry } = failed;
+  if (isRetry) {
+    leaveTv({ message: t("tvFailed", { name }) });
+    return;
+  }
+  failed.isRetry = true; // not twice for the same failure
+  failed.isOver = true;
+  clearTimeout(startTimer);
+  window.app.controlTv("close");
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  if (tv === failed) goToTv(id, name, { isRetry: true, wasPaused: isPaused });
+}
+
+async function loadOnTv(isPaused) {
+  const [current, from] = [tv, source];
+  tv.isPlaying = false;
+  const isLoaded = await window.app.loadOnTv({ sound, subtitle, position, isPaused });
+  if (!isLoaded && tv === current && !tv.isOver && source === from) giveUp();
+}
+
+// Play here again, from the same position
+function leaveTv({ message = "", isPaused = true } = {}) {
+  if (!tv) return;
+  savePosition();
+  tv = null;
+  window.app.controlTv("close");
+  showTv();
+  showOwnVolume();
+  showPlaying(!isPaused);
+  isLeavingTv = Boolean(message);
+  show(message || t("loading"));
+  if (source) load({ isPaused });
+  wake();
+}
+
+$("tv").addEventListener("click", () => {
+  if (tv) leaveTv({ isPaused: tv.isPaused });
+  else if (source) searchTvs();
+});
+$("tv-again").addEventListener("click", searchTvs);
+$("tv-cancel").addEventListener("click", closeTvs);
+
+const TV_EVENTS = {
+  status({ state, reason, position: at, length: seconds }) {
+    if (state === "IDLE") {
+      if (reason === "FINISHED") finished();
+      else if (reason === "ERROR") giveUp();
+      else if (reason === "CANCELLED") leaveTv({ message: t("tvStopped", { name: tv.name }) }); // with its remote
+      return;
+    }
+    if (seconds) setLength(seconds);
+    tv.isPlaying = state === "PLAYING";
+    if (state === "PLAYING" || state === "PAUSED") {
+      const wasPaused = tv.isPaused;
+      tv.isPaused = state === "PAUSED";
+      tv.hasPlayed = true;
+      tv.at = Date.now();
+      position = at;
+      played();
+      showPosition();
+      if (tv.isPaused && !wasPaused) savePosition();
+    } else {
+      show(t("loading"));
+    }
+    showPlaying(!tv.isPaused);
+  },
+  volume({ level, isMuted }) {
+    Object.assign(tv, { volume: level, isMuted });
+    showVolume(tv);
+  },
+  end({ isLost }) {
+    if (tv.hasPlayed) leaveTv({ message: t(isLost ? "tvLost" : "tvStopped", { name: tv.name }) });
+    else retryTv();
+  },
+};
+window.app.onTv((name, details) => { if (tv && !tv.isOver) TV_EVENTS[name](details); });
+
+// The TV only tells what changes: count the time in between
+setInterval(() => {
+  if (!tv || !isReady || !tv.isPlaying) return;
+  const now = Date.now();
+  position = Math.min(position + (now - tv.at) / 1000, length);
+  tv.at = now;
+  showPosition();
+}, 500);
+setInterval(() => { if (tv && isReady) window.app.controlTv("refresh"); }, REFRESH_EVERY);
 
 // --- Start -------------------------------------------------------------------
 (async () => {
@@ -344,6 +567,7 @@ $("subtitles").addEventListener("change", () => {
   showFavorite(film.isFavorite);
   window.app.onFavorite(showFavorite);
   showTime(position);
+  showTv();
   show(t("loading"));
   wake();
   open(film.order);
