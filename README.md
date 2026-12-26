@@ -21,8 +21,8 @@ npm start
   selected one on the right
 - **Click a film**, or a series and then a season, a version (VF/VOSTFR) and an episode: it plays in
   a window of its own. Several can play at once, and they go on when the main window is closed
-- **In a video**: Space pauses, left and right skip 10 seconds, F is for full screen and M for the
-  sound. Up or down reaches the controls with a keyboard or a remote: audio, subtitles, volume, favorite
+- **In a video**: Space pauses, left and right skip 10 seconds, F is for full screen, M for the
+  sound and the mouse wheel for the volume. Up or down reaches the controls with a keyboard or a remote: audio, subtitles, volume, favorite
 - **Watching**: the films and series whose video you started in the last 15 days (or 5 or
   30, in *Settings*), the last one first. A series opens at the season and episode you played
   last. An unfinished film can be resumed where it was stopped

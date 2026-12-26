@@ -1,7 +1,7 @@
 // The main process: opens the window of the app (index.html) and one more for
 // each video (player.html), and passes messages between them.
 "use strict";
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, powerSaveBlocker, screen, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, powerSaveBlocker, screen, shell, systemPreferences } = require("electron");
 const path = require("node:path");
 const manifest = require("./package.json");
 const { findDataDir } = require("./data.js");
@@ -146,7 +146,11 @@ ipcMain.on("show-player", (event, key) => {
 ipcMain.on("favorite", (event, key, isFavorite) => playerWithKey(key)?.window.webContents.send("favorite", isFavorite));
 
 // --- From the window of a video ----------------------------------------------
-ipcMain.handle("film", (event) => players.get(event.sender.id).film);
+ipcMain.handle("film", (event) => ({
+  ...players.get(event.sender.id).film,
+  // The "natural" scrolling of macOS, where the page follows the fingers
+  isScrollInverted: process.platform === "darwin" && systemPreferences.getUserDefault("com.apple.swipescrolldirection", "boolean"),
+}));
 
 // Find the video again, with the first of the players `order` that has it
 ipcMain.handle("open", async (event, order) => {
