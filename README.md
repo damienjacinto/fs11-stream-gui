@@ -45,7 +45,8 @@ npm start
 - **Audio**: films play in French, or in their original version if chosen in *Settings*, when they
   have it. Series follow the version chosen above the episodes
 - **Players**: videos play from Vidzy, then from Uqload if that fails. The *Playback* section of the
-  settings changes the order or turns one off, and can keep the video windows above all the others
+  settings changes the order or turns one off, can keep the video windows above all the others, and can
+  minimize the app while a video plays
 - **Files**: settings, logs and the browser's own files are all in one `fs11-data` folder next to
   the app (at the root of the repo when run from source). *Settings* can put that folder
   somewhere else; the app then restarts, and only that choice stays in the default one
