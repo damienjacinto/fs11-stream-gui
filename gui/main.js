@@ -28,6 +28,7 @@ app.setPath("userData", path.join(data.dataDir, "browser"));
 
 let mainWindow = null;
 let isHidden = false; // closed by the user while a video goes on
+let isPutAway = false; // minimized by us while a video plays
 let isQuitting = false;
 const players = new Map(); // { film, window, video, tv } by the id of the page
 
@@ -67,6 +68,7 @@ function openMain() {
       mainWindow.hide();
     }
   });
+  mainWindow.on("restore", () => { isPutAway = false; });
   mainWindow.on("closed", () => app.quit());
   mainWindow.loadFile(path.join(__dirname, "index.html"));
 }
@@ -77,6 +79,20 @@ function showMain() {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+// While a video plays, for those who chose so. A window in full screen has its
+// own space, or is the one of a TV.
+function putMainAway() {
+  if (isHidden || mainWindow.isMinimized() || mainWindow.isFullScreen()) return;
+  isPutAway = true;
+  mainWindow.minimize();
+}
+
+// After the last video, unless the user moved it since
+function bringMainBack() {
+  if (isPutAway && !isHidden && !isQuitting && mainWindow.isMinimized()) mainWindow.restore();
+  isPutAway = false;
 }
 
 function openPlayer(film) {
@@ -111,6 +127,7 @@ function openPlayer(film) {
     video?.close();
     players.delete(id);
     tellMain("player", film.key, "closed");
+    if (!players.size) bringMainBack();
     // Time for the main window to save what it was told
     if (isHidden && !players.size) setTimeout(() => { if (isHidden && !players.size) app.quit(); }, 500);
   });
@@ -173,7 +190,9 @@ ipcMain.handle("open", async (event, order) => {
 });
 ipcMain.on("event", (event, name, details) => {
   const entry = players.get(event.sender.id);
-  if (entry) tellMain("player", entry.film.key, name, details);
+  if (!entry) return;
+  tellMain("player", entry.film.key, name, details);
+  if (name === "started" && entry.film.isAlone) putMainAway();
 });
 ipcMain.on("window", (event, action) => {
   const window = players.get(event.sender.id)?.window;

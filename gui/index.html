@@ -1708,6 +1708,14 @@
                   <button type="button" class="nav-btn" data-on-top="false" data-i18n="playerOff"></button>
                 </div>
               </div>
+              <div class="setting">
+                <div class="label" data-i18n="minimize"></div>
+                <div class="note" data-i18n="minimizeHelp"></div>
+                <div class="versions" id="minimize-choice">
+                  <button type="button" class="nav-btn" data-minimize="true" data-i18n="playerOn"></button>
+                  <button type="button" class="nav-btn" data-minimize="false" data-i18n="playerOff"></button>
+                </div>
+              </div>
             </div>
             <div class="tab" data-tab="application" hidden>
               <div class="note" data-i18n="sharedHelp"></div>
@@ -1916,6 +1924,21 @@
           saveSetting("onTop", on);
           ipcRenderer.send("on-top", on); // for the videos already open
           markOnTop();
+        });
+      }
+
+      const minimizeButtons = form.querySelectorAll("#minimize-choice button");
+      const markMinimize = () => {
+        for (const button of minimizeButtons) button.classList.toggle("active", button.dataset.minimize === String(isMinimizing()));
+      };
+      markMinimize();
+      for (const button of minimizeButtons) {
+        button.addEventListener("click", () => {
+          const on = button.dataset.minimize === "true";
+          if (on === isMinimizing()) return;
+          log("INFO", `Minimize while a video plays: ${on}`);
+          saveSetting("minimize", on);
+          markMinimize();
         });
       }
 
@@ -2669,6 +2692,8 @@
 
     // Whether the windows of the videos stay above those of the other apps
     const isOnTop = () => settings.onTop === true;
+    // Whether this window is minimized when a video starts
+    const isMinimizing = () => settings.minimize === true;
 
     // `episode` is { version, number } for series, null for films, which can
     // start `from` a number of seconds.
@@ -2697,6 +2722,7 @@
         from: Math.max(0, from - 10), // a reminder of what came before
         isTv: isTvMode(),
         isOnTop: isOnTop(),
+        isAlone: isMinimizing(),
         isFavorite: isFavorite(card),
         language,
       });
