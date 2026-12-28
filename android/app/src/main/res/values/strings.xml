@@ -46,6 +46,9 @@
     <string name="search_hint">Search for a film or a series…</string>
     <string name="no_results">Nothing found.</string>
     <string name="episode">Episode %1$d</string>
+    <string name="next_episode">Next episode</string>
+    <string name="next_in">Starts in %1$d s</string>
+    <string name="play_now">Play now</string>
     <string name="loading_episodes">Loading the episodes…</string>
     <string name="episodes_error">The episodes could not be loaded.</string>
     <string name="no_episodes">No episode available yet.</string>

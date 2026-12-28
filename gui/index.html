@@ -1475,6 +1475,21 @@
       return m ? Number(m[1]) : Infinity; // specials and the like go last
     }
 
+    // What follows an episode, as { card, episode }, or null: the next one of the
+    // season or, after the last one, the first of the next season. Only in the same
+    // version, and never past an episode or a season that is missing.
+    async function findNextEpisode(card, { version, number }) {
+      const load = async ({ id }) => parseEpisodes(await fetchHtml(siteUrl(`/ep-data.php?id=${id}`)));
+      const numbers = (versions) => (versions.find((entry) => entry.version === version) || { episodes: [] }).episodes.map((e) => e.number);
+      const versions = await load(card);
+      if (numbers(versions).includes(number + 1)) return { card, episode: { version, number: number + 1 } };
+      if (versions.some(({ episodes }) => episodes.some((e) => e.number > number))) return null;
+      const season = (await fetchSeasons(card)).find((other) => seasonNumber(other) === seasonNumber(card) + 1);
+      if (!season) return null;
+      const [first] = numbers(await load(season));
+      return first === undefined ? null : { card: season, episode: { version, number: first } };
+    }
+
     let pickerVersion = "vf"; // last version chosen, kept from season to season
 
     // `knownSeasons` is given when switching season inside the picker.
@@ -2697,9 +2712,11 @@
 
     // `episode` is { version, number } for series, null for films, which can
     // start `from` a number of seconds.
+    const videoLabel = (card, episode) => displayTitle(card.title || card.id) + (episode ? ` - ${t("episode", { number: episode.number })}` : "");
+    const videoKey = (card, episode) => [card.id, episode && episode.version, episode && episode.number].join("/");
     function launchStream(card, episode = null, from = 0) {
-      const label = displayTitle(card.title || card.id) + (episode ? ` - ${t("episode", { number: episode.number })}` : "");
-      const key = [card.id, episode && episode.version, episode && episode.number].join("/");
+      const label = videoLabel(card, episode);
+      const key = videoKey(card, episode);
       if (videos.has(key)) {
         log("INFO", `launchStream: ${key} is already open`);
         ipcRenderer.send("show-player", key);
@@ -2740,9 +2757,50 @@
       position({ card, episode, profile: owner }, show, { position, length }) {
         if (!episode) forProfile(owner, () => setResumePosition(card, position, length));
       },
-      finished({ label }, show) {
+      finished(video, show) {
+        const { card, episode, label } = video;
         log("INFO", `Finished: ${label}`);
         show(t("finished", { title: label }));
+        if (!episode) return;
+        findNextEpisode(card, episode).catch((err) => {
+          log("ERROR", `findNextEpisode failed: ${err && err.stack ? err.stack : err}`);
+          return null;
+        }).then((next) => {
+          video.next = next;
+          log("INFO", `Next: ${next ? videoKey(next.card, next.episode) : "none"}`);
+          ipcRenderer.send("next", videoKey(card, episode), next ? videoLabel(next.card, next.episode) : "");
+        });
+      },
+      // In the same window, which keeps its size, its sound and its TV
+      next({ card: last, episode: lastEpisode, profile: owner, next }) {
+        const { card, episode } = next;
+        const lastKey = videoKey(last, lastEpisode);
+        const key = videoKey(card, episode);
+        if (videos.has(key)) {
+          ipcRenderer.send("show-player", key);
+          ipcRenderer.send("close-player", lastKey);
+          return;
+        }
+        const label = videoLabel(card, episode);
+        videos.delete(lastKey);
+        videos.set(key, { card, episode, profile: owner, label });
+        latest = key;
+        log("INFO", `Going on to ${key}`);
+        setStatus(t("launching", { title: label }), "success");
+        ipcRenderer.send("play-next", lastKey, {
+          key,
+          title: label,
+          domain: siteDomain(),
+          id: card.id,
+          episode: episode.number,
+          version: episode.version,
+          from: 0,
+          isAlone: false, // this window is where the user wants it by now
+          isFavorite: isFavoriteOf(owner, card),
+        });
+        // The episodes on screen follow to the next season
+        const list = pickerEl.querySelector(".episodes");
+        if (list && list.dataset.id === last.id && card.id !== last.id) openPicker(card);
       },
       failed({ label }, show, { reason }) {
         show(t("playFailed", { title: label, reason: t(reason) }), "error");

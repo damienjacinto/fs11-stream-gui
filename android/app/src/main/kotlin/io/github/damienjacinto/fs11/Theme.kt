@@ -1,5 +1,6 @@
 package io.github.damienjacinto.fs11
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -7,7 +8,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
@@ -44,9 +44,11 @@ fun Fs11Theme(content: @Composable () -> Unit) {
 }
 
 /** Names come from the site in French; only "Saison N" can be translated. */
-@Composable
-internal fun displayName(name: String): String {
-    if (name.isEmpty()) return stringResource(R.string.untitled)
+internal fun Context.displayName(name: String): String {
+    if (name.isEmpty()) return getString(R.string.untitled)
     val match = SEASON.find(name) ?: return name
-    return name.replaceRange(match.range, stringResource(R.string.season, match.groupValues[1]))
+    return name.replaceRange(match.range, getString(R.string.season, match.groupValues[1]))
 }
+
+@Composable
+internal fun displayName(name: String): String = LocalContext.current.displayName(name)
