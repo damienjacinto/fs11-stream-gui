@@ -14,4 +14,12 @@ class ProgressTest {
         assertTrue(isUnfinished(94 * minute, 100 * minute))
         assertFalse(isUnfinished(95 * minute, 100 * minute))
     }
+
+    @Test
+    fun `a video is seen from its credits`() {
+        assertFalse(isFinished(0, 100))
+        assertFalse(isFinished(94, 100))
+        assertTrue(isFinished(95, 100))
+        assertTrue(isFinished(100, 100))
+    }
 }

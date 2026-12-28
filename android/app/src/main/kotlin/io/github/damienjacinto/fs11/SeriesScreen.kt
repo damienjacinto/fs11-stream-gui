@@ -3,12 +3,14 @@ package io.github.damienjacinto.fs11
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +26,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -33,6 +36,8 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,7 +124,7 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
                     )
                     key(season.id, version) {
                         Episodes(
-                            episodes.getValue(version), watched = LocalContext.current.watching[season]?.episode,
+                            season, episodes.getValue(version), watched = LocalContext.current.watching[season]?.episode,
                             content, left = favorite,
                             onPlay = { onPlay(season, version, it) },
                         )
@@ -161,6 +166,7 @@ private fun Seasons(seasons: List<Title>, current: Title, onSelect: (Title) -> U
 
 @Composable
 private fun Episodes(
+    season: Title,
     episodes: List<Episode>,
     watched: Int?, // the last one played
     start: FocusRequester, // the one to select first
@@ -168,6 +174,7 @@ private fun Episodes(
     onPlay: (Episode) -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
+    val progress = LocalContext.current.progress
     val startIndex = episodes.indexOfFirst { it.number == watched }.coerceAtLeast(0)
     LazyColumn(
         modifier = Modifier.fillMaxSize().focusRestorer(start),
@@ -191,14 +198,33 @@ private fun Episodes(
                 scale = CardDefaults.scale(focusedScale = 1.01f),
             ) {
                 val number = stringResource(R.string.episode, episode.number)
-                Text(
-                    (if (episode.number == watched) "▶  " else "") + if (episode.name.isEmpty()) number else "$number - ${episode.name}",
-                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    color = if (episode.number == watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                val video = videoKey(season.id, episode.number)
+                Box {
+                    Row(
+                        Modifier.height(48.dp).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            (if (episode.number == watched) "▶  " else "") + if (episode.name.isEmpty()) number else "$number - ${episode.name}",
+                            Modifier.weight(1f),
+                            color = if (episode.number == watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        if (progress.isSeen(video)) {
+                            val seen = stringResource(R.string.seen)
+                            Text(
+                                "✓",
+                                Modifier.semantics { contentDescription = seen },
+                                color = SEEN_COLOR,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                    progress.played(video)?.let { ProgressBar(it, Modifier.align(Alignment.BottomStart)) }
+                }
             }
         }
     }

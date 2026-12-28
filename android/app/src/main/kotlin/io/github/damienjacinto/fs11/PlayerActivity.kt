@@ -133,7 +133,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** What [progress] knows this video as: the same for all the versions of an episode. */
-    private val video get() = if (version == null) id else "$id/$episode"
+    private val video get() = videoKey(id, episode.takeIf { version != null })
 
     override fun onStart() {
         super.onStart()
