@@ -346,6 +346,8 @@ private fun TitleGrid(
     episode: (Title) -> Int? = { null }, // the one being watched
 ) {
     val favorites = LocalContext.current.favorites
+    val watching = LocalContext.current.watching
+    val progress = LocalContext.current.progress
     val showInfo = LocalContext.current.settings.showInfo
     var selected by remember { mutableStateOf<String?>(null) } // its key
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = EDGE_Y - GAP).clipToBounds()) {
@@ -377,10 +379,14 @@ private fun TitleGrid(
                 verticalArrangement = Arrangement.spacedBy(GAP),
             ) {
                 items(titles, key = key) { title ->
+                    // For a season, of the last episode played: the others may not be seen
+                    val video = videoKey(title.id, watching[title]?.episode)
                     TitleCard(
                         title,
                         title in favorites,
                         episode(title),
+                        played = progress.played(video),
+                        isSeen = !title.isSeries && progress.isSeen(video),
                         onClick = { onOpen(title) },
                         modifier = Modifier.height(height).onFocusChanged { if (it.isFocused) selected = key(title) },
                     )
@@ -411,7 +417,15 @@ private fun TitleGrid(
 }
 
 @Composable
-private fun TitleCard(title: Title, isFavorite: Boolean, episode: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun TitleCard(
+    title: Title,
+    isFavorite: Boolean,
+    episode: Int?,
+    played: Float?,
+    isSeen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(8.dp)
     Card(
         onClick = onClick,
@@ -428,20 +442,9 @@ private fun TitleCard(title: Title, isFavorite: Boolean, episode: Int?, onClick:
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (isFavorite) {
-                val description = stringResource(R.string.favorite)
-                Text(
-                    "★",
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .background(Color.Black.copy(alpha = 0.7f), CircleShape)
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                        .semantics { contentDescription = description },
-                    color = STAR,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            if (isFavorite) Badge("★", R.string.favorite, STAR, Modifier.align(Alignment.TopEnd))
+            if (isSeen) Badge("✓", R.string.seen, SEEN_COLOR, Modifier.align(Alignment.TopStart))
+            if (played != null) ProgressBar(played, Modifier.align(Alignment.BottomStart))
         }
         // The season has its own line, as the end of a long name is cut
         val name = displayName(title.name)
@@ -458,6 +461,21 @@ private fun TitleCard(title: Title, isFavorite: Boolean, episode: Int?, onClick:
             if (season.isNotEmpty()) CardText(season, lines)
         }
     }
+}
+
+@Composable
+private fun Badge(text: String, @StringRes label: Int, color: Color, modifier: Modifier = Modifier) {
+    val description = stringResource(label)
+    Text(
+        text,
+        modifier
+            .padding(6.dp)
+            .background(Color.Black.copy(alpha = 0.7f), CircleShape)
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .semantics { contentDescription = description },
+        color = color,
+        style = MaterialTheme.typography.titleMedium,
+    )
 }
 
 @Composable

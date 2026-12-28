@@ -66,6 +66,7 @@
         <item quantity="other">%d days</item>
     </plurals>
     <string name="favorites">Favorites</string>
+    <string name="seen">Seen</string>
     <string name="favorite">Favorite</string>
     <string name="add_favorite">☆ Add to favorites</string>
     <string name="remove_favorite">★ Remove favorite</string>

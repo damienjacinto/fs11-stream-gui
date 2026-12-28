@@ -180,6 +180,11 @@ function played() {
   if (isStarted) return;
   isStarted = true;
   window.app.tell("started", { player: source.player });
+  if (film.from && !tv) {
+    const text = t("resuming", { time: format(position) });
+    show(text);
+    setTimeout(() => { if ($("text").textContent === text) show(""); }, 2500);
+  }
 }
 
 function finished() {

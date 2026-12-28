@@ -25,7 +25,8 @@ npm start
   sound and the mouse wheel for the volume. Up or down reaches the controls with a keyboard or a remote: audio, subtitles, volume, favorite
 - **Watching**: the films and series whose video you started in the last 15 days (or 5 or
   30, in *Settings*), the last one first. A series opens at the season and episode you played
-  last. An unfinished film can be resumed where it was stopped
+  last. An unfinished film or episode can be resumed where it was stopped
+- **Progress**: a bar shows how much of a film or an episode was played, and ✓ those played to the end
 - **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
   series, each season is a favorite of its own. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
@@ -90,7 +91,8 @@ The films and series can be sorted by newest, top rated, most watched or name, w
 posters, and filtered by genre, or by country for the films.
 
 In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
-audio and subtitles. An unfinished video resumes where it was left.
+audio and subtitles. An unfinished video resumes where it was left. A bar shows
+how much of a film or an episode was played, and ✓ those played to the end.
 
 *Watching* lists the films and series started in the last 15 days, or 5 or 30 as chosen in the settings. A
 series opens at the season and episode played last.
