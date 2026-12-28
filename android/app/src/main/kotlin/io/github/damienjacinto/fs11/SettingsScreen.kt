@@ -361,9 +361,18 @@ internal fun <T> Choice(
     }
 }
 
+@Composable
+internal fun Option(label: String, isSelected: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier) =
+    Option(isSelected, onSelect, modifier) { Text(label) }
+
 @OptIn(ExperimentalTvMaterial3Api::class) // FilterChip
 @Composable
-internal fun Option(label: String, isSelected: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier) {
+internal fun Option(
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     FilterChip(
         selected = isSelected,
@@ -381,7 +390,7 @@ internal fun Option(label: String, isSelected: Boolean, onSelect: () -> Unit, mo
         border = FilterChipDefaults.border(
             focusedSelectedBorder = Border(BorderStroke(3.dp, colors.border), shape = RoundedCornerShape(8.dp)),
         ),
-    ) { Text(label) }
+    ) { content() }
 }
 
 @Composable

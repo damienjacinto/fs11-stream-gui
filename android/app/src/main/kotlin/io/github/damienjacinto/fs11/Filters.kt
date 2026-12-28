@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -18,10 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.text.Collator
@@ -37,10 +40,16 @@ internal fun Filters(category: Category, filter: Filter?, onSelect: (Filter?) ->
         FilterButton(R.string.country, R.string.country_chosen, countries, filter as? Country, onSelect)
     }
     if (filter != null) {
-        Option(stringResource(R.string.reset_filter), isSelected = false, onSelect = {
+        Option(isSelected = false, onSelect = {
             first.requestFocus() // this button goes away
             onSelect(null)
-        })
+        }) {
+            Icon(
+                painterResource(R.drawable.reset_filter),
+                contentDescription = stringResource(R.string.reset_filter),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
