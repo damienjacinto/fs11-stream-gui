@@ -3,6 +3,7 @@ package io.github.damienjacinto.fs11
 import android.app.Application
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -32,6 +33,12 @@ class SeriesViewModel(application: Application) : AndroidViewModel(application) 
 
     /** The version chosen, kept from season to season. */
     var version by mutableStateOf(Version.VF)
+
+    /** The season and the number of the episode started from here. */
+    var played: Pair<Title, Int>? = null
+
+    /** Changes to show the screen afresh, on the last episode watched. */
+    var visit by mutableIntStateOf(0)
     private var loading: Job? = null
 
     fun open(title: Title) {

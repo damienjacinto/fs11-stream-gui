@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -44,6 +45,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Plays one film or episode: see [intent]. */
 @OptIn(UnstableApi::class)
@@ -52,6 +54,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var playerView: PlayerView
     private lateinit var messageView: TextView
     private lateinit var timeView: TextView
+    private lateinit var nextView: View // the message about the next episode
 
     private var player: ExoPlayer? = null
     private var loading: Job? = null
@@ -61,6 +64,7 @@ class PlayerActivity : ComponentActivity() {
     private var skipTo: Long? = null // where the remote is skipping to
     private var skipping: Job? = null
     private var hidingTime: Job? = null
+    private var goingOn: Job? = null // to the next episode
     private lateinit var title: Title // the film, or the season of the episode
     private val id get() = title.id
     private var version: Version? = null // for an episode
@@ -87,6 +91,8 @@ class PlayerActivity : ComponentActivity() {
         playerView = findViewById(R.id.player)
         messageView = findViewById(R.id.message)
         timeView = findViewById(R.id.time)
+        nextView = findViewById(R.id.next)
+        findViewById<View>(R.id.next_cancel).setOnClickListener { finish() }
         // Without a previous video, that button goes back to the beginning
         playerView.setShowNextButton(false)
         playerView.setShowSubtitleButton(true)
@@ -104,6 +110,8 @@ class PlayerActivity : ComponentActivity() {
         )
         addFavoriteButton()
         episode = intent.getIntExtra(EXTRA_EPISODE, 0)
+        @Suppress("DEPRECATION") // the new one needs Android 13
+        tracks = intent.getBundleExtra(EXTRA_TRACKS)?.let(TrackSelectionParameters::fromBundle)
         position = savedInstanceState?.getLong(STATE_POSITION, C.TIME_UNSET) ?: progress[video] ?: C.TIME_UNSET
     }
 
@@ -156,7 +164,7 @@ class PlayerActivity : ComponentActivity() {
             else -> return super.dispatchKeyEvent(event)
         }
         val player = player
-        if (player == null || firstImageAt == null || playerView.isControllerFullyVisible) {
+        if (player == null || firstImageAt == null || goingOn != null || playerView.isControllerFullyVisible) {
             return super.dispatchKeyEvent(event)
         }
         if (event.action == KeyEvent.ACTION_DOWN) skip(player, step)
@@ -300,7 +308,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 if (state != Player.STATE_ENDED) return
                 Log.i(TAG, "Finished")
-                finish()
+                version?.let(::goOn) ?: finish()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -351,6 +359,9 @@ class PlayerActivity : ComponentActivity() {
         loading?.cancel()
         startTimer?.cancel()
         skipping?.cancel()
+        goingOn?.cancel()
+        goingOn = null
+        nextView.isVisible = false
         player?.let {
             position = skipTo ?: it.currentPosition
             tracks = it.trackSelectionParameters
@@ -363,6 +374,50 @@ class PlayerActivity : ComponentActivity() {
         player = null
         playerView.player = null
         playerView.keepScreenOn = false
+    }
+
+    /** Offer the next episode for a few seconds, then play it. Back leaves, as always. */
+    private fun goOn(version: Version) {
+        if (goingOn != null) return
+        playerView.hideController()
+        playerView.useController = false
+        playerView.keepScreenOn = true
+        goingOn = scope.launch {
+            val site = currentSite.get()
+            val next = try {
+                withTimeoutOrNull(NEXT_TIMEOUT) { withContext(Dispatchers.IO) { site.next(title, version, episode) } }
+            } catch (e: IOException) {
+                Log.e(TAG, "${describe()}: no answer about the next one", e)
+                null
+            }
+            Log.i(TAG, "Next: ${next?.let { (season, number) -> "${season.id} episode $number" }}")
+            if (next == null) {
+                finish()
+                return@launch
+            }
+            val (season, number) = next
+            val name = "${displayName(season.name)} - ${getString(R.string.episode, number)}"
+            findViewById<TextView>(R.id.next_name).text = name
+            val button = findViewById<Button>(R.id.next_play)
+            button.setOnClickListener { play(season, version, number) }
+            nextView.isVisible = true
+            button.requestFocus()
+            for (seconds in NEXT_AFTER downTo 1) {
+                findViewById<TextView>(R.id.next_time).text = getString(R.string.next_in, seconds)
+                delay(1000)
+            }
+            play(season, version, number)
+        }
+    }
+
+    private fun play(season: Title, version: Version, episode: Int) {
+        if (isFinishing) return
+        stop() // one video at a time
+        startActivity(
+            intent(this, season, version, episode).putExtra(EXTRA_TRACKS, tracks?.toBundle())
+                .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION),
+        )
+        finish()
     }
 
     private fun showMessage(text: String) {
@@ -383,10 +438,13 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_POSTER = "poster"
         private const val EXTRA_VERSION = "version"
         private const val EXTRA_EPISODE = "episode"
+        private const val EXTRA_TRACKS = "tracks"
         private const val STATE_POSITION = "position"
         private const val SKIP = 10_000L // ms
         private const val SKIP_PAUSE = 500L // ms
         private const val TIME_SHOWN = 2_500L // ms
+        private const val NEXT_AFTER = 10 // seconds to cancel the next episode
+        private const val NEXT_TIMEOUT = 15_000L // ms to find it
         private const val WORKED = 30_000L // ms, long enough to trust a player again after an error
         private const val START_TIMEOUT = 15_000L // ms
         private const val LAST_START_TIMEOUT = 30_000L // nothing else to try, so wait longer

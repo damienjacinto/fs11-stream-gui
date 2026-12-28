@@ -229,6 +229,21 @@ class Site(private val domain: String, private val http: Http) {
         return (listOf(title) + seasons).distinctBy { it.id }.sortedBy { it.season ?: Int.MAX_VALUE }
     }
 
+    /**
+     * What follows an episode: the next one of its [season] or, after the last
+     * one, the first of the next season. Only in the same [version], and never
+     * past an episode or a season that is missing.
+     */
+    fun next(season: Title, version: Version, episode: Int): Pair<Title, Int>? {
+        val episodes = episodes(season.id)
+        if (episodes[version].orEmpty().any { it.number == episode + 1 }) return season to episode + 1
+        if (episodes.values.flatten().any { it.number > episode }) return null
+        val number = season.season ?: return null
+        val nextSeason = seasons(season).find { it.season == number + 1 } ?: return null
+        val first = episodes(nextSeason.id)[version]?.firstOrNull() ?: return null
+        return nextSeason to first.number
+    }
+
     /** One page of search results; a series gives one title for each season. */
     fun search(query: String, page: Int): TitlePage {
         val html = http.request(

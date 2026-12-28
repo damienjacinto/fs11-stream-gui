@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.runtime.key
 
 /** Shows the seasons and episodes of a series: see [intent]. */
 class SeriesActivity : ComponentActivity() {
@@ -22,11 +23,25 @@ class SeriesActivity : ComponentActivity() {
         }
         setContent {
             Fs11Theme {
-                SeriesScreen(model, onPlay = { season, version, episode ->
-                    startActivity(PlayerActivity.intent(this, season, version, episode.number))
-                })
+                key(model.visit) {
+                    SeriesScreen(model, onPlay = { season, version, episode ->
+                        model.played = season to episode.number
+                        startActivity(PlayerActivity.intent(this, season, version, episode.number))
+                    })
+                }
             }
         }
+    }
+
+    /** Back from a video, which may have gone on to other episodes. */
+    override fun onRestart() {
+        super.onRestart()
+        val (season, episode) = model.played ?: return
+        model.played = null
+        val last = watching[watching.current(season)] ?: return
+        if (last.title.id == season.id && last.episode == episode) return
+        if (last.title.id != season.id) model.open(last.title)
+        model.visit++
     }
 
     companion object {

@@ -9,6 +9,8 @@ const START_TIMEOUT = 15000; // ms to show a picture before trying another playe
 const LAST_START_TIMEOUT = 30000; // nothing else to try, so wait longer
 const WORKED = 30000; // ms, long enough to trust a player again after an error
 const SAVE_EVERY = 10; // seconds
+const NEXT_AFTER = 10; // seconds to cancel the next episode
+const NEXT_TIMEOUT = 15000; // ms to find it
 const NAMES = { vidzy: "Vidzy", uqload: "Uqload" };
 
 let film; // { title, language, order, from, isTv, isFavorite … }
@@ -181,11 +183,75 @@ function played() {
 }
 
 function finished() {
+  if (!source) return; // already told
   position = length;
   savePosition();
   window.app.tell("finished");
+  if (film.episode) waitForNext();
+  else window.app.window("close");
+}
+
+// --- The next episode --------------------------------------------------------
+let isEnding = false; // from the end of an episode until the next one, or the end
+let nextTimer;
+
+// The main window looks for it, and answers with "next"
+function waitForNext() {
+  isEnding = true;
+  isReady = false;
+  source = null; // the controls have nothing to control
+  clearTimeout(startTimer);
+  $("tvs").hidden = true;
+  nextTimer = setTimeout(endSeries, NEXT_TIMEOUT);
+}
+
+function endSeries() {
+  clearInterval(nextTimer);
   window.app.window("close");
 }
+
+window.app.onNext((title) => {
+  if (!isEnding) return;
+  clearTimeout(nextTimer);
+  if (!title) {
+    endSeries();
+    return;
+  }
+  const end = Date.now() + NEXT_AFTER * 1000;
+  const count = () => {
+    const seconds = Math.ceil((end - Date.now()) / 1000);
+    if (seconds > 0) $("next-time").textContent = t("nextIn", { seconds });
+    else playNext();
+  };
+  show("");
+  $("next-name").textContent = title;
+  $("next").hidden = false;
+  $("next-play").focus();
+  nextTimer = setInterval(count, 250);
+  count();
+  wake();
+});
+
+function playNext() {
+  clearInterval(nextTimer);
+  $("next").hidden = true;
+  show(t("loading"));
+  window.app.tell("next"); // answered with "film"
+}
+$("next-play").addEventListener("click", playNext);
+$("next-cancel").addEventListener("click", endSeries);
+
+window.app.onFilm((next) => {
+  film = { ...film, ...next };
+  isEnding = false;
+  isStarted = false;
+  saved = null;
+  position = film.from;
+  length = 0;
+  seek.max = 0;
+  showFilm();
+  open(film.order);
+});
 
 let isSeeking = false; // with the bar
 seek.addEventListener("input", () => {
@@ -317,7 +383,8 @@ document.addEventListener("focusin", wake);
 
 // Up and down reach the controls and leave them, for a remote; left and right
 // then move between them. Otherwise, they skip through the video.
-const focusable = () => [...($("tvs").hidden ? $("controls") : $("tvs")).querySelectorAll("button, select, #volume")]
+const openPanel = () => [$("next"), $("tvs")].find((el) => !el.hidden);
+const focusable = () => [...(openPanel() || $("controls")).querySelectorAll("button, select, #volume")]
   .filter((el) => !el.hidden);
 function moveFocus(step) {
   const list = focusable();
@@ -358,14 +425,15 @@ document.addEventListener("keydown", (e) => {
 });
 
 function leaveOrReach(inControls, step) {
-  if (!$("tvs").hidden) moveFocus(step); // a list
+  if (openPanel()) moveFocus(step); // a list
   else if (inControls) document.activeElement.blur();
   else $("play").focus();
 }
 
-// Out of the list of TVs or of the controls, then of the video in TV mode or of full screen otherwise
+// Out of the next episode, of the list of TVs or of the controls, then of the video in TV mode or of full screen otherwise
 function goBack() {
-  if (!$("tvs").hidden) closeTvs();
+  if (!$("next").hidden) endSeries();
+  else if (!$("tvs").hidden) closeTvs();
   else if (focusable().includes(document.activeElement)) document.activeElement.blur();
   else window.app.window(film.isTv ? "close" : "leave-fullscreen");
 }
@@ -530,6 +598,7 @@ $("tv-cancel").addEventListener("click", closeTvs);
 
 const TV_EVENTS = {
   status({ state, reason, position: at, length: seconds }) {
+    if (isEnding) return; // still about the episode that finished
     if (state === "IDLE") {
       if (reason === "FINISHED") finished();
       else if (reason === "ERROR") giveUp();
@@ -558,6 +627,10 @@ const TV_EVENTS = {
     showVolume(tv);
   },
   end({ isLost }) {
+    if (isEnding) { // stopped before the next episode
+      endSeries();
+      return;
+    }
     if (tv.hasPlayed) leaveTv({ message: t(isLost ? "tvLost" : "tvStopped", { name: tv.name }) });
     else retryTv();
   },
@@ -574,22 +647,26 @@ setInterval(() => {
 }, 500);
 setInterval(() => { if (tv && isReady) window.app.controlTv("refresh"); }, REFRESH_EVERY);
 
+function showFilm() {
+  document.title = film.title;
+  $("name").textContent = film.title;
+  showFavorite(film.isFavorite);
+  showTime(position);
+}
+
 // --- Start -------------------------------------------------------------------
 (async () => {
   film = await window.app.film();
   position = film.from;
   document.documentElement.lang = film.language;
   document.documentElement.classList.toggle("tv", film.isTv);
-  document.title = film.title;
-  $("name").textContent = film.title;
   for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll("[data-i18n-label]")) {
     el.title = t(el.dataset.i18nLabel);
     el.setAttribute("aria-label", el.title);
   }
-  showFavorite(film.isFavorite);
   window.app.onFavorite(showFavorite);
-  showTime(position);
+  showFilm();
   showTv();
   show(t("loading"));
   wake();

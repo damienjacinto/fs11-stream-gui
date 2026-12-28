@@ -122,11 +122,11 @@ function openPlayer(film) {
   const { id } = window.webContents;
   players.set(id, { film, window, video: null, tv: null });
   window.on("closed", () => {
-    const { video, tv } = players.get(id);
+    const { film: current, video, tv } = players.get(id);
     tv?.session.close();
     video?.close();
     players.delete(id);
-    tellMain("player", film.key, "closed");
+    tellMain("player", current.key, "closed");
     if (!players.size) bringMainBack();
     // Time for the main window to save what it was told
     if (isHidden && !players.size) setTimeout(() => { if (isHidden && !players.size) app.quit(); }, 500);
@@ -160,7 +160,19 @@ ipcMain.on("show-player", (event, key) => {
   if (window?.isMinimized()) window.restore();
   window?.focus();
 });
+ipcMain.on("close-player", (event, key) => playerWithKey(key)?.window.close());
 ipcMain.on("favorite", (event, key, isFavorite) => playerWithKey(key)?.window.webContents.send("favorite", isFavorite));
+
+// What follows the episode that just finished, or "" if nothing does
+ipcMain.on("next", (event, key, title) => playerWithKey(key)?.window.webContents.send("next", title));
+// Go on to it in the same window; `changes` are to the film it has
+ipcMain.on("play-next", (event, key, changes) => {
+  const entry = playerWithKey(key);
+  if (!entry) return;
+  entry.film = { ...entry.film, ...changes };
+  entry.window.setTitle(entry.film.title);
+  entry.window.webContents.send("film", entry.film);
+});
 
 // --- From the window of a video ----------------------------------------------
 ipcMain.handle("film", (event) => ({

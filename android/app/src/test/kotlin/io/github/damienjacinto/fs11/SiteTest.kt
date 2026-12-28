@@ -147,6 +147,34 @@ class SiteTest {
     }
 
     @Test
+    fun `an episode is followed by the next one or by the next season`() {
+        fun episodes(vararg numbers: Int) = numbers.joinToString(",", "{", "}") { """"$it":{"vidzy":"https://v/$it"}""" }
+        val first = Title("1", "Show - Saison 1", null, true)
+        val second = Title("2", "Show - Saison 2", null, true)
+        val last = Title("4", "Show - Saison 4", null, true)
+        val seasons = """[{"id":1,"title":"Show - Saison 1"},{"id":2,"title":"Show - Saison 2"},{"id":4,"title":"Show - Saison 4"}]"""
+        val site = site(
+            "ep-data.php?id=1" to """{"vf":${episodes(1, 2, 4)},"vostfr":${episodes(1, 2, 3, 4, 5)}}""",
+            "ep-data.php?id=2" to """{"vostfr":${episodes(1, 2)}}""",
+            "ep-data.php?id=4" to """{"vostfr":${episodes(1)}}""",
+            *listOf(1, 2, 4).flatMap {
+                listOf(
+                    "engine/ajax/film_api.php?id=$it" to """{"meta":{"tagz":"s-7"}}""",
+                    "engine/ajax/get_seasons.php?serie_tag=s-7&news_id=$it" to seasons,
+                )
+            }.toTypedArray(),
+        )
+        assertEquals(first to 2, site.next(first, Version.VF, 1))
+        assertEquals("a missing episode", null, site.next(first, Version.VF, 2))
+        assertEquals("the end of the season in the other version", null, site.next(first, Version.VF, 4))
+        assertEquals(second to 1, site.next(first, Version.VOSTFR, 5))
+        assertEquals("a missing season", null, site.next(second, Version.VOSTFR, 2))
+        assertEquals("the last season", null, site.next(last, Version.VOSTFR, 1))
+        assertEquals("a season without the version", null, site.next(first, Version.VF, 5))
+        assertEquals("no season number", null, site.next(Title("4", "Show", null, true), Version.VOSTFR, 1))
+    }
+
+    @Test
     fun `search gives films and each season of series`() {
         val html = """
             <div class='search-item search-series' data-seasons='[{&quot;n&quot;:1,&quot;l&quot;:&quot;\/11-show-saison-1.html&quot;,&quot;p&quot;:&quot;https:\/\/p\/1&quot;},{&quot;n&quot;:2,&quot;l&quot;:&quot;\/12-show.html&quot;}]'>

@@ -12,5 +12,7 @@ contextBridge.exposeInMainWorld("app", {
   loadOnTv: (options) => ipcRenderer.invoke("load-on-tv", options),
   controlTv: (action, value) => ipcRenderer.send("control-tv", action, value),
   onTv: (listener) => ipcRenderer.on("tv", (event, name, details) => listener(name, details)),
+  onNext: (listener) => ipcRenderer.on("next", (event, title) => listener(title)),
+  onFilm: (listener) => ipcRenderer.on("film", (event, film) => listener(film)),
   onFavorite: (listener) => ipcRenderer.on("favorite", (event, isFavorite) => listener(isFavorite)),
 });

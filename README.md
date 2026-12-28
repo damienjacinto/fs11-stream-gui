@@ -47,6 +47,8 @@ npm start
 - **Players**: videos play from Vidzy, then from Uqload if that fails. The *Playback* section of the
   settings changes the order or turns one off, can keep the video windows above all the others, and can
   minimize the app while a video plays
+- **Next episode**: at the end of an episode, a message offers the next one, or the first of the next
+  season, and plays it after 10 seconds unless cancelled. The Android TV app does the same
 - **Files**: settings, logs and the browser's own files are all in one `fs11-data` folder next to
   the app (at the root of the repo when run from source). *Settings* can put that folder
   somewhere else; the app then restarts, and only that choice stays in the default one

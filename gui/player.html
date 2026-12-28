@@ -29,6 +29,14 @@
     #tv-note { margin-top: 0.5rem; color: #9bb; }
     #tv-list button { display: block; width: 100%; margin-top: 0.5rem; text-align: left; }
     #tvs .row { justify-content: flex-end; margin-top: 1rem; }
+    #next {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26rem; max-width: calc(100% - 2rem); padding: 1.25rem; z-index: 1;
+      background: #16213e; border: 1px solid #0f3460; border-radius: 8px; text-align: center;
+    }
+    #next-name { margin: 0.5rem 0; font-size: 1.1rem; font-weight: 600; }
+    #next-time { color: #9bb; font-variant-numeric: tabular-nums; }
+    #next .row { justify-content: center; margin-top: 1rem; }
+    #next-play { background: #e94560; }
     #mute.off .on, #mute:not(.off) .off { display: none; }
     #favorite.active { color: #ffd166; }
     html.tv { font-size: 24px; }
@@ -53,6 +61,12 @@
     <div id="tv-note" role="status"></div>
     <div id="tv-list"></div>
     <div class="row"><button id="tv-again" data-i18n="searchAgain"></button><button id="tv-cancel" data-i18n="cancel"></button></div>
+  </div>
+  <div id="next" role="dialog" aria-labelledby="next-label" aria-describedby="next-name" hidden>
+    <div id="next-label" data-i18n="nextEpisode"></div>
+    <div id="next-name"></div>
+    <div id="next-time"></div>
+    <div class="row"><button id="next-play" data-i18n="playNow"></button><button id="next-cancel" data-i18n="cancel"></button></div>
   </div>
   <div id="controls">
     <div id="title"><span id="name"></span><small id="details"></small></div>
