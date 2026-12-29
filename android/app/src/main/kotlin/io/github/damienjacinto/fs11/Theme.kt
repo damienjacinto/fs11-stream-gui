@@ -19,12 +19,27 @@ internal val EDGE_Y = 27.dp
 // Same colors as the desktop app
 private val COLORS = darkColorScheme(
     primary = Color(0xFFE94560),
+    tertiary = Color(0xFF2DD4A7), // of the other side
     onPrimary = Color.White,
     background = Color(0xFF1A1A2E),
     onBackground = Color(0xFFEEEEEE),
     surface = Color(0xFF16213E),
     onSurface = Color(0xFFEEEEEE),
     surfaceVariant = Color(0xFF0F3460),
+    onSurfaceVariant = Color(0xFF99BBBB),
+    border = Color.White,
+)
+
+// The other side of the app must not be taken for this one
+private val ANIME_COLORS = darkColorScheme(
+    primary = Color(0xFF2DD4A7),
+    tertiary = Color(0xFFE94560),
+    onPrimary = Color(0xFF06231C),
+    background = Color(0xFF0A1F1C),
+    onBackground = Color(0xFFEEEEEE),
+    surface = Color(0xFF10302B),
+    onSurface = Color(0xFFEEEEEE),
+    surfaceVariant = Color(0xFF1B4F46),
     onSurfaceVariant = Color(0xFF99BBBB),
     border = Color.White,
 )
@@ -39,7 +54,7 @@ fun Fs11Theme(content: @Composable () -> Unit) {
         LocalResources provides context.resources,
         LocalConfiguration provides context.resources.configuration,
     ) {
-        MaterialTheme(colorScheme = COLORS) { content() }
+        MaterialTheme(colorScheme = if (base.isAnime) ANIME_COLORS else COLORS) { content() }
     }
 }
 

@@ -5,11 +5,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -54,17 +56,20 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 
+/** The pages that are the same for both sides of the app come first. */
 private enum class Page(@param:StringRes val label: Int) {
     PROFILE(R.string.profile),
-    DISPLAY(R.string.display),
-    PLAYBACK(R.string.playback),
     APP(R.string.application),
+    DISPLAY(R.string.display),
+    FAVORITES(R.string.favorites),
+    PLAYBACK(R.string.playback),
 }
 
 /** What the user can choose, by page; each choice applies at once. */
 @Composable
 fun SettingsScreen(onSiteChanged: () -> Unit, onProfileDeleted: () -> Unit, onDefaultOrder: (Order) -> Unit) {
     var page by rememberSaveable { mutableStateOf(Page.PROFILE) }
+    val favorites = LocalContext.current.favorites
     val items = remember { Page.entries.associateWith { FocusRequester() } }
     val first = remember(page) { FocusRequester() } // the first control of the page
     Row(
@@ -84,11 +89,13 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onProfileDeleted: () -> Unit, onDe
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (entry in Page.entries) {
+                if (entry == Page.DISPLAY) SideLine()
                 PageItem(
                     stringResource(entry.label),
                     isSelected = entry == page,
                     onFocus = { page = entry },
-                    onClick = { first.requestFocus() },
+                    // Without favorites, their page has nothing to select
+                    onClick = { if (entry != Page.FAVORITES || favorites.titles.isNotEmpty()) first.requestFocus() },
                     modifier = Modifier.focusRequester(items.getValue(entry)),
                 )
             }
@@ -108,11 +115,31 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onProfileDeleted: () -> Unit, onDe
                 when (page) {
                     Page.PROFILE -> ProfilePage(Modifier.focusRequester(first), onProfileDeleted)
                     Page.DISPLAY -> DisplayPage(Modifier.focusRequester(first), onDefaultOrder)
+                    Page.FAVORITES -> FavoritesPage(Modifier.focusRequester(first), onReset = { items.getValue(page).requestFocus() })
                     Page.PLAYBACK -> PlaybackPage(Modifier.focusRequester(first))
                     Page.APP -> AppPage(Modifier.focusRequester(first), onSiteChanged)
                 }
             }
         }
+    }
+}
+
+/** The name of this side of the app, over the pages that are only for it. */
+@Composable
+private fun SideLine() {
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(if (LocalContext.current.isAnime) R.string.side_anime else R.string.side_stream),
+            color = color,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Box(Modifier.weight(1f).height(1.dp).background(color.copy(alpha = 0.5f)))
     }
 }
 
@@ -140,12 +167,15 @@ private fun PageItem(label: String, isSelected: Boolean, onFocus: () -> Unit, on
 
 @Composable
 private fun ProfilePage(first: Modifier, onDeleted: () -> Unit) {
-    val name = remember { FocusRequester() }
     val profiles = LocalContext.current.profiles
-    Setting(R.string.profile_name) { ProfileName(first.focusRequester(name)) }
+    Setting(R.string.profile_name) { ProfileName(first) }
     Setting(R.string.profile_icon) { IconChoice(profiles.current.icon, onSelect = profiles::choose) }
-    Setting(R.string.favorites) { ResetFavorites(onDone = { name.requestFocus() }) }
     Setting(R.string.delete_profile) { DeleteProfile(onDeleted) }
+}
+
+@Composable
+private fun FavoritesPage(first: Modifier, onReset: () -> Unit) {
+    Setting(R.string.favorites) { ResetFavorites(first, onReset) }
 }
 
 @Composable
@@ -160,8 +190,9 @@ private fun DisplayPage(first: Modifier, onDefaultOrder: (Order) -> Unit) {
     Setting(R.string.default_order) {
         Choice(Order.entries, settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
     }
-    Setting(R.string.info, R.string.info_hint) { OnOff(settings.showInfo, settings::chooseInfo) }
-    Setting(R.string.watching, R.string.watching_hint) {
+    val isAnime = LocalContext.current.isAnime
+    Setting(if (isAnime) R.string.info_anime else R.string.info, R.string.info_hint) { OnOff(settings.showInfo, settings::chooseInfo) }
+    Setting(R.string.watching, if (isAnime) R.string.watching_hint_anime else R.string.watching_hint) {
         Choice(Watching.DAYS, settings.watchingDays, label = days::getValue, onSelect = settings::chooseWatchingDays)
     }
 }
@@ -170,11 +201,18 @@ private fun DisplayPage(first: Modifier, onDefaultOrder: (Order) -> Unit) {
 private fun PlaybackPage(first: Modifier) {
     val settings = LocalContext.current.settings
     val audios = Audio.entries.associateWith { stringResource(it.label) }
-    Setting(R.string.audio, R.string.audio_hint) {
-        Choice(Audio.entries, settings.audio, label = audios::getValue, onSelect = settings::choose, modifier = first)
+    val isAnime = LocalContext.current.isAnime
+    // Only for the films: the anime have their versions above the episodes
+    if (!isAnime) {
+        Setting(R.string.audio, R.string.audio_hint) {
+            Choice(Audio.entries, settings.audio, label = audios::getValue, onSelect = settings::choose, modifier = first)
+        }
     }
     Setting(R.string.first_player) {
-        Choice(Provider.entries, settings.firstPlayer, label = { it.label }, onSelect = settings::choose)
+        Choice(
+            Provider.of(isAnime), settings.firstPlayer, label = { it.label }, onSelect = settings::choose,
+            modifier = if (isAnime) first else Modifier,
+        )
     }
     Setting(R.string.backup, R.string.backup_hint) { OnOff(settings.backup, settings::chooseBackup) }
 }
@@ -183,7 +221,7 @@ private fun PlaybackPage(first: Modifier) {
 private fun AppPage(first: Modifier, onSiteChanged: () -> Unit) {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
-    Setting(R.string.site_address, R.string.site_address_hint) { SiteAddress(onSiteChanged, first) }
+    Setting(R.string.site_address, R.string.site_address_hint, isOwn = true) { SiteAddress(onSiteChanged, first) }
     Setting(R.string.about) { Hint(stringResource(R.string.version, version)) }
 }
 
@@ -249,7 +287,7 @@ private fun SiteAddress(onChanged: () -> Unit, modifier: Modifier) {
             currentSite.isOutdated -> outdated
             else -> announced
         }
-        status = message.format(domain)
+        status = message.format(domain, currentSite.announcedBy)
     }
     LaunchedEffect(announced) { show() } // again in another language
 
@@ -291,7 +329,7 @@ private fun SiteAddress(onChanged: () -> Unit, modifier: Modifier) {
 }
 
 @Composable
-private fun ResetFavorites(onDone: () -> Unit) {
+private fun ResetFavorites(modifier: Modifier, onDone: () -> Unit) {
     val favorites = LocalContext.current.favorites
     val count = favorites.titles.size
     if (count == 0) {
@@ -306,22 +344,30 @@ private fun ResetFavorites(onDone: () -> Unit) {
                 onDone() // these buttons are about to go
                 favorites.clear()
             },
+            modifier,
         )
     }
 }
 
-/** A button that asks for confirmation in its place. */
+/** A button that asks for confirmation in its place; [modifier] is for the first button. */
 @Composable
-private fun Confirmed(label: String, hint: String, question: String, confirm: String, onConfirm: () -> Unit) {
+private fun Confirmed(
+    label: String,
+    hint: String,
+    question: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var confirming by remember { mutableStateOf(false) }
     val ask = remember { FocusRequester() }
     val cancel = remember { FocusRequester() }
     Hint(if (confirming) question else hint)
     if (!confirming) {
-        Button(onClick = { confirming = true }, modifier = Modifier.focusRequester(ask)) { Text(label) }
+        Button(onClick = { confirming = true }, modifier = modifier.focusRequester(ask)) { Text(label) }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Button(onClick = { confirming = false }, modifier = Modifier.focusRequester(cancel)) {
+            Button(onClick = { confirming = false }, modifier = modifier.focusRequester(cancel)) {
                 Text(stringResource(R.string.cancel))
             }
             Button(onClick = onConfirm) { Text(confirm) }
@@ -393,16 +439,28 @@ internal fun Option(
     ) { content() }
 }
 
+/** [isOwn] if it is only for this side of the app. */
 @Composable
-private fun Setting(@StringRes label: Int, @StringRes hint: Int? = null, content: @Composable () -> Unit) {
+private fun Setting(@StringRes label: Int, @StringRes hint: Int? = null, isOwn: Boolean = false, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column {
-            Text(
-                stringResource(label),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    stringResource(label),
+                    Modifier.alignByBaseline(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (isOwn) {
+                    Text(
+                        stringResource(if (LocalContext.current.isAnime) R.string.anime_name else R.string.app_name),
+                        Modifier.alignByBaseline(),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
             if (hint != null) Hint(stringResource(hint))
         }
         content()

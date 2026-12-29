@@ -63,12 +63,18 @@ class SiteTest {
         site.titles(Category.SERIES, Genre.ACTION, Order.A_TO_Z, 2)
         site.titles(Category.FILMS, Genre.LIVE_SHOWS, Order.A_TO_Z, 2)
         site.titles(Category.FILMS, Country.KOREAN, Order.TOP_RATED, 3)
+        site.titles(Category.ANIME, null, Order.A_TO_Z, 1)
+        site.titles(Category.ANIME, Genre.MYSTERY, Order.NEWEST, 2)
+        site.titles(Category.ANIME, Genre.SLICE_OF_LIFE, Order.A_TO_Z, 1)
         assertEquals(
             listOf(
                 "do=cat&category=actions",
                 "cstart=2&do=cat&category=action-serie- dle_sort_cat",
                 "cstart=2&do=xfsearch&xfname=genre-1&xf=spectacle dle_sort_xfsearch",
                 "cstart=3&do=xfsearch&xfname=lang&xf=Cor%C3%A9en dle_sort_xfsearch",
+                "do=cat&category=manga-streaming-1 dle_sort_cat",
+                "cstart=2&do=xfsearch&xfname=manga_genre&xf=Myst%C3%A8re",
+                "do=xfsearch&xfname=tagz&xf=slice+of+life dle_sort_xfsearch",
             ),
             requests,
         )
@@ -90,6 +96,7 @@ class SiteTest {
     @Test
     fun `known players are kept in order`() {
         val answer = """{"players":{"dood":{"default":"https://d/1"},"uqload":{"default":"https://u/1"},
+            "luluvid":{"default":"https://l/1"},
             "vidzy":{"default":"https://v/1","vostfr":"https://v/2"}}}"""
         assertEquals(listOf(Provider.VIDZY to "https://v/1", Provider.UQLOAD to "https://u/1"), embeds(answer).toList())
     }
@@ -101,10 +108,10 @@ class SiteTest {
     }
 
     /** A site that gives these answers to these paths. */
-    private fun site(vararg answers: Pair<String, String>) = Site("example.org", { url, _, form ->
+    private fun site(vararg answers: Pair<String, String>, isAnime: Boolean = false) = Site("example.org", { url, _, form ->
         val request = url.removePrefix("https://example.org/") + form?.let { " $it" }.orEmpty()
         answers.toMap()[request] ?: throw IOException("Unexpected request: $request")
-    })
+    }, isAnime)
 
     @Test
     fun `episodes are sorted and only kept if they can be played`() {
@@ -226,5 +233,49 @@ class SiteTest {
     @Test
     fun `an answer that is not JSON is an error`() {
         assertThrows(IOException::class.java) { embeds("<html>Just a moment</html>") }
+    }
+
+    private fun results(vararg names: Pair<Int, String>) = names.joinToString("") { (id, name) ->
+        "<div class='search-item' onclick=\"location.href='/$id-x.html'\"><div class='search-title'>$name</div></div>"
+    }
+
+    @Test
+    fun `anime have their own episodes, and names without the year`() {
+        val answer = """{"vf":{},"vostfr":{"1":{"vidzy":"https://v/1","luluvid":"https://l/1"},"2":{"vidzy":"","luluvid":"https://l/2"}},
+            "info":{"1":{"title":"Le complot"}}}"""
+        assertEquals(
+            mapOf(
+                Version.VOSTFR to listOf(
+                    Episode(1, "Le complot", mapOf(Provider.VIDZY to "https://v/1", Provider.LULUVID to "https://l/1")),
+                    Episode(2, "", mapOf(Provider.LULUVID to "https://l/2")),
+                ),
+            ),
+            site("engine/ajax/manga_episodes_api.php?id=42" to answer, isAnime = true).episodes("42"),
+        )
+        assertEquals(
+            listOf(Title("1", "Tsubasa (2018) - Saison 1", null, true), Title("2", "Film", null, true)),
+            site("engine/ajax/search.php {query=a, page=1}" to results(1 to "Tsubasa (2018) - Saison 1 (2018)", 2 to "Film (2025)"), isAnime = true)
+                .search("a", 1).titles,
+        )
+    }
+
+    @Test
+    fun `seasons of anime are found by name`() {
+        val first = Title("1", "Show - Saison 1", null, true)
+        val search = "engine/ajax/search.php {query=Show - Saison, page=1}"
+        val few = results(5 to "Show:Re - Saison 1", 4 to "Show - Saison 2 - Final Part (2023)", 2 to "Show - Saison 2 (2022)", 1 to "Show - Saison 1")
+        assertEquals(
+            listOf(first, Title("2", "Show - Saison 2", null, true), Title("4", "Show - Saison 2 - Final Part", null, true)),
+            site(search to few, isAnime = true).seasons(first),
+        )
+        // As many as the search can give: there may be more
+        val many = results(*(1..20).map { it to "Show - Saison $it : Name" }.toTypedArray())
+        val others = """[{"id":"1","season_number":1,"full_url":"a/1-show-saison-1-1999.html"},{"id":"21","season_number":21,"full_url":"a/21-show-saison-21-1999.html"},
+            {"id":"30","season_number":1,"full_url":"a/30-showre-saison-1-1999.html"},{"id":"31","season_number":999,"full_url":"a/31-show-saison-1-1999.html"}]"""
+        val found = site(search to many, "engine/ajax/get_seasons.php?serie_tag=&news_id=0&title_base=Show" to others, isAnime = true).seasons(first)
+        assertEquals((1..21).toList(), found.map { it.season })
+        assertEquals(Title("21", "Show - Saison 21", null, true), found.last())
+        val film = Title("9", "Film", null, true)
+        assertEquals(listOf(film), site(isAnime = true).seasons(film))
     }
 }

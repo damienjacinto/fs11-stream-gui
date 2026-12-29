@@ -16,8 +16,8 @@ enum class Language(val tag: String?, val label: String?) {
     FRENCH("fr", "Français"),
 }
 
-/** What the user chose on the settings screen. */
-class Settings(private val saved: SharedPreferences) {
+/** What the user chose on the settings screen, for one side of the app, which has these [players]. */
+class Settings(private val saved: SharedPreferences, players: List<Provider>) {
     var language by mutableStateOf(read(LANGUAGE, Language.AUTOMATIC))
         private set
 
@@ -30,7 +30,7 @@ class Settings(private val saved: SharedPreferences) {
         private set
 
     /** The player to try first. */
-    var firstPlayer by mutableStateOf(read(FIRST_PLAYER, Provider.entries.first()))
+    var firstPlayer by mutableStateOf(read(FIRST_PLAYER, players.first()).takeIf { it in players } ?: players.first())
         private set
 
     /** Whether to try the other players when one fails. */
@@ -80,29 +80,27 @@ class Settings(private val saved: SharedPreferences) {
         saved.edit { putInt(WATCHING_DAYS, value) }
     }
 
-    fun copyTo(other: SharedPreferences) = other.edit {
-        putString(LANGUAGE, language.name)
-        putString(AUDIO, audio.name)
-        putString(DEFAULT_ORDER, defaultOrder.name)
-        putString(FIRST_PLAYER, firstPlayer.name)
-        putBoolean(BACKUP, backup)
-        putBoolean(SHOW_INFO, showInfo)
-        putInt(WATCHING_DAYS, watchingDays)
-    }
-
     private inline fun <reified T : Enum<T>> read(key: String, default: T): T {
         val name = saved.getString(key, null)
         return enumValues<T>().find { it.name == name } ?: default
     }
 
-    private companion object {
-        const val LANGUAGE = "language"
-        const val AUDIO = "audio"
-        const val DEFAULT_ORDER = "default_order"
-        const val FIRST_PLAYER = "first_player"
-        const val BACKUP = "backup"
-        const val SHOW_INFO = "show_info"
-        const val WATCHING_DAYS = "watching_days"
+    companion object {
+        /** For a new profile, or for the anime side of one, to start with. */
+        fun copy(from: SharedPreferences, to: SharedPreferences) = to.edit {
+            for (key in listOf(LANGUAGE, AUDIO, DEFAULT_ORDER, FIRST_PLAYER)) from.getString(key, null)?.let { putString(key, it) }
+            putBoolean(BACKUP, from.getBoolean(BACKUP, true))
+            putBoolean(SHOW_INFO, from.getBoolean(SHOW_INFO, false))
+            putInt(WATCHING_DAYS, from.getInt(WATCHING_DAYS, Watching.DEFAULT_DAYS))
+        }
+
+        private const val LANGUAGE = "language"
+        private const val AUDIO = "audio"
+        private const val DEFAULT_ORDER = "default_order"
+        private const val FIRST_PLAYER = "first_player"
+        private const val BACKUP = "backup"
+        private const val SHOW_INFO = "show_info"
+        private const val WATCHING_DAYS = "watching_days"
     }
 }
 

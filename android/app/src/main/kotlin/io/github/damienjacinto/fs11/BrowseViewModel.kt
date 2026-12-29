@@ -15,12 +15,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class BrowseViewModel(application: Application) : AndroidViewModel(application) {
-    private val currentSite = application.currentSite
-    private val app = application
+    private val app = application as Fs11App
+    private val currentSite get() = app.currentSite // of this side
     private val settings get() = app.settings // of the current profile
     private val orders = mutableStateMapOf<Category, Order>()
     private val filters = mutableStateMapOf<Category, Filter>()
-    private var lists by mutableStateOf(Category.entries.associateWith(::newList))
+    private val listsOrder = mutableMapOf<Boolean, Order>() // the default one when those of each side were made
+    private val categories get() = Category.entries.filter { it.isAnime == app.isAnime }
+    private var shownSide: Boolean? = null
+    private var lists by mutableStateOf(emptyMap<Category, TitleList>())
 
     private fun newList(category: Category): TitleList {
         val order = order(category)
@@ -55,24 +58,33 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
     /** Sort every list this way, now and when the app starts. */
     fun sortByDefault(order: Order) {
         settings.choose(order)
-        orders.clear()
+        orders -= categories
         reloadLists()
     }
 
     /** Another profile is using the app: forget what this one chose and searched for. */
-    fun startOver(previousOrder: Order) {
+    fun startOver() {
         // Keep the lists already loaded if they are the same
-        val changed = orders.isNotEmpty() || filters.isNotEmpty() || previousOrder != settings.defaultOrder
+        if (orders.isNotEmpty() || filters.isNotEmpty()) listsOrder.clear()
         orders.clear()
         filters.clear()
-        if (changed) reloadLists()
+        shownSide = null
+        showSide()
+    }
+
+    /** The user is now on this side of the app: its lists may have to change, and the search starts over. */
+    fun showSide() {
+        if (listsOrder[app.isAnime] != settings.defaultOrder) reloadLists()
+        if (shownSide == app.isAnime) return
+        shownSide = app.isAnime
         query.clearText()
         search()
     }
 
     private fun reloadLists() {
-        lists.values.forEach { it.cancel() }
-        lists = Category.entries.associateWith(::newList)
+        listsOrder[app.isAnime] = settings.defaultOrder
+        for (category in categories) lists[category]?.cancel()
+        lists = lists + categories.associateWith(::newList)
     }
 
     val query = TextFieldState()
@@ -83,6 +95,7 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
     private var searched = ""
 
     init {
+        showSide()
         // Search once the user stops typing
         viewModelScope.launch {
             snapshotFlow { query.text.toString() }.collectLatest {

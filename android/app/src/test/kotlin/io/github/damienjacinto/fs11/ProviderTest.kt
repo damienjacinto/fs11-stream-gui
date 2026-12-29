@@ -12,11 +12,13 @@ class ProviderTest {
     }
 
     @Test
-    fun `uqload address is unpacked`() {
+    fun `uqload and luluvid addresses are unpacked`() {
         // "a" is word 10 in base 36, and "zz" is past the end of the list
         val page = """eval(function(p,a,c,k,e,d){return p}('0("1").2({3:[{4:"5://6.7/8.9?t=a&z=zz"}]})',36,11,""" +
             """'jwplayer|vplayer|setup|sources|file|https|s1|example|master|m3u8|TOK'.split('|')))"""
-        assertEquals("https://s1.example/master.m3u8?t=TOK&z=zz", Provider.UQLOAD.findPlaylist(page))
+        for (provider in listOf(Provider.UQLOAD, Provider.LULUVID)) {
+            assertEquals("https://s1.example/master.m3u8?t=TOK&z=zz", provider.findPlaylist(page))
+        }
     }
 
     @Test

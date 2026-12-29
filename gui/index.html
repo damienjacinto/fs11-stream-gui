@@ -4,10 +4,29 @@
   <meta charset="utf-8">
   <title>FS11 Stream GUI</title>
   <style>
+    :root {
+      --background: #1a1a2e;
+      --surface: #16213e;
+      --panel: #131a33;
+      --line: #0f3460;
+      --accent: #e94560;
+      --other-accent: #2dd4a7;
+      --on-accent: #eee;
+    }
+    /* The other side of the app must not be taken for this one */
+    :root.anime {
+      --background: #0a1f1c;
+      --surface: #10302b;
+      --panel: #0d2823;
+      --line: #1b4f46;
+      --accent: #2dd4a7;
+      --other-accent: #e94560;
+      --on-accent: #06231c;
+    }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #1a1a2e;
+      background: var(--background);
       color: #eee;
       height: 100vh;
       display: flex;
@@ -15,39 +34,73 @@
       overflow: hidden;
     }
     header {
-      background: #16213e;
+      background: var(--surface);
       padding: 0.75rem 1.25rem;
       display: flex;
       align-items: center;
       gap: 0.75rem;
-      border-bottom: 1px solid #0f3460;
+      border-bottom: 1px solid var(--line);
       flex-shrink: 0;
     }
-    header h1 { font-size: 1.125rem; color: #e94560; white-space: nowrap; }
+    /* The name of this side of the app, over that of the other one. It takes the
+       same room on both, so that the categories stay in place. */
+    header h1 { position: relative; font-size: 1.125rem; white-space: nowrap; }
+    header h1::before { content: "FS11 Stream"; visibility: hidden; }
+    #app-btn {
+      position: absolute;
+      top: 50%;
+      left: -0.5rem;
+      transform: translateY(-50%);
+      display: flex;
+      align-items: center;
+      gap: 0.3125rem;
+      padding: 0.25rem;
+      border: 0;
+      border-radius: 0.375rem;
+      background: none;
+      color: var(--accent);
+      font: inherit;
+      font-size: 1.5625rem;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      cursor: pointer;
+    }
+    #app-btn .names { display: flex; flex-direction: column; letter-spacing: normal; text-align: left; }
+    #app-name { font-size: 0.9375rem; line-height: 1.1; }
+    #other-app { display: flex; align-items: center; gap: 0.1875rem; font-size: 0.6875rem; line-height: 1.15; color: var(--other-accent); }
+    #other-app::before {
+      content: "";
+      width: 0.6875rem;
+      height: 0.6875rem;
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8H20M16 4L20 8L16 12M20 16H4M8 12L4 16L8 20'/%3E%3C/svg%3E") center / contain;
+    }
+    #app-btn:hover { background: var(--line); }
+    .nav-btn[hidden] { display: none; }
     .nav-btn {
       padding: 0.375rem 0.875rem;
       border-radius: 0.375rem;
-      border: 1px solid #0f3460;
-      background: #1a1a2e;
+      border: 1px solid var(--line);
+      background: var(--background);
       color: #eee;
       cursor: pointer;
       font-size: 0.8125rem;
     }
-    .nav-btn:hover { background: #0f3460; }
-    .nav-btn.active { background: #e94560; border-color: #e94560; }
+    .nav-btn:hover { background: var(--line); }
+    .nav-btn.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     #search-box {
       flex: 1;
       padding: 0.5rem 0.75rem;
       border-radius: 0.375rem;
-      border: 1px solid #0f3460;
-      background: #1a1a2e;
+      border: 1px solid var(--line);
+      background: var(--background);
       color: #eee;
       font-size: 0.875rem;
       min-width: 7.5rem;
     }
     #status {
       padding: 0.375rem 1.25rem;
-      background: #0f3460;
+      background: var(--line);
       font-size: 0.75rem;
       color: #9bb;
       min-height: 1.75rem;
@@ -95,7 +148,7 @@
     #info h2 { font-size: 1.25rem; line-height: 1.3; color: #eee; }
     #info .description { font-size: 0.9375rem; color: #eee; }
     .card {
-      background: #16213e;
+      background: var(--surface);
       border-radius: 0.5rem;
       overflow: hidden;
       cursor: pointer;
@@ -104,7 +157,7 @@
       font: inherit;
       color: inherit;
       text-align: left;
-      border: 1px solid #0f3460;
+      border: 1px solid var(--line);
       display: flex;
       flex-direction: column;
     }
@@ -127,22 +180,22 @@
     .card.favorite .star::before { content: "★"; }
     .card.favorite .star { color: #ffd43b; }
     .card.favorite .star, .card:hover .star, .card:focus-visible .star { opacity: 1; }
-    .card .star:hover { background: #0f3460; }
+    .card .star:hover { background: var(--line); }
     .card:hover {
       transform: translateY(-3px);
-      box-shadow: 0 0.375rem 1rem rgba(233, 69, 96, 0.3);
-      border-color: #e94560;
+      box-shadow: 0 0.375rem 1rem color-mix(in srgb, var(--accent) 30%, transparent);
+      border-color: var(--accent);
     }
     .card img {
       width: 100%;
       height: 15rem;
       object-fit: cover;
-      background: #0f3460;
+      background: var(--line);
       display: block;
     }
     /* How much of it was played: over the bottom of the poster, or of the episode */
     .bar { height: 0.25rem; background: rgba(255, 255, 255, 0.35); }
-    .bar::before { content: ""; display: block; height: 100%; width: var(--played, 0); background: #e94560; }
+    .bar::before { content: ""; display: block; height: 100%; width: var(--played, 0); background: var(--accent); }
     .bar[hidden], .seen[hidden] { display: none; }
     .card .bar { position: relative; margin-top: -0.25rem; }
     .card .seen {
@@ -174,8 +227,8 @@
     }
     .retry { color: #ff6b6b; }
     .spinner {
-      border: 3px solid #0f3460;
-      border-top: 3px solid #e94560;
+      border: 3px solid var(--line);
+      border-top: 3px solid var(--accent);
       border-radius: 50%;
       width: 2rem;
       height: 2rem;
@@ -194,8 +247,8 @@
     }
     #picker[hidden] { display: none; }
     #picker .panel {
-      background: #16213e;
-      border: 1px solid #0f3460;
+      background: var(--surface);
+      border: 1px solid var(--line);
       border-radius: 0.5rem;
       width: 100%;
       max-width: 35rem;
@@ -230,7 +283,7 @@
       width: 1.375rem;
       height: 1.375rem;
       border-radius: 50%;
-      background: #0f3460 center / cover;
+      background: var(--line) center / cover;
       color: #fff;
       font-size: 0.75rem;
       font-weight: 700;
@@ -239,7 +292,7 @@
     #profile-btn .avatar { width: 2rem; height: 2rem; font-size: 0.9375rem; }
     #profile-btn:hover .avatar { filter: brightness(1.2); }
     /* The profiles fill the window */
-    #picker.full { background: #1a1a2e; flex-direction: column; gap: 2.5rem; }
+    #picker.full { background: var(--background); flex-direction: column; gap: 2.5rem; }
     #picker.full h2 { flex: none; font-size: 2rem; }
     #picker .who { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem; overflow-y: auto; padding: 0.75rem; }
     #picker .who button {
@@ -271,11 +324,11 @@
       bottom: -0.4375rem;
       width: 1.125rem;
       height: 1.125rem;
-      border: 0.125rem solid #1a1a2e;
+      border: 0.125rem solid var(--background);
       border-radius: 50%;
-      background: #e94560 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5 10 16.5 18 8'/%3E%3C/svg%3E") center / contain;
+      background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5 10 16.5 18 8'/%3E%3C/svg%3E") center / contain;
     }
-    #picker .icon-choice .active .avatar { box-shadow: 0 0 0 0.1875rem #1a1a2e, 0 0 0 0.375rem #e94560; }
+    #picker .icon-choice .active .avatar { box-shadow: 0 0 0 0.1875rem var(--background), 0 0 0 0.375rem var(--accent); }
     #picker.full .icon-choice { gap: 0.875rem; }
     #picker.full .icon-choice .avatar { width: 3.5rem; height: 3.5rem; }
     /* Settings share the picker's overlay */
@@ -287,8 +340,12 @@
       flex-direction: column;
       flex-shrink: 0;
       gap: 0.25rem;
-      width: 10.5rem;
+      width: 11.25rem;
+      margin: -0.375rem;
+      padding: 0.375rem; /* for the outline of the one selected */
+      overflow-y: auto; /* in a small window */
     }
+    #picker .tabs > * { flex-shrink: 0; }
     #picker .tabs button {
       padding: 0.625rem 0.875rem;
       border: 0;
@@ -301,7 +358,19 @@
       cursor: pointer;
     }
     #picker .tabs button:hover { color: #eee; }
-    #picker .tabs button.active { color: #fff; font-weight: 600; background: #0f3460; }
+    #picker .tabs button.active { color: #fff; font-weight: 600; background: var(--line); }
+    /* Between the groups of tabs, with the name of this side of the app over its own */
+    #picker .tabs .line {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0.375rem 0.875rem;
+      color: var(--accent);
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    #picker .tabs .line::after { content: ""; flex: 1; border-top: 1px solid currentColor; opacity: 0.5; }
+    #picker .tabs .line:empty { color: #9bb; }
     #picker .tab {
       display: flex;
       flex: 1;
@@ -312,13 +381,16 @@
       overflow-y: auto;
       padding: 1rem;
       border-radius: 0.5rem;
-      background: #131a33;
+      background: var(--panel);
     }
     #picker .tab > * { flex-shrink: 0; }
     #picker .tab[data-tab="logs"] { gap: 0.75rem; }
     #picker .setting { display: flex; flex-direction: column; gap: 0.5rem; }
     #picker .setting label, #picker .setting .label { font-size: 0.9375rem; font-weight: 600; }
     #picker .setting .versions { flex-wrap: wrap; }
+    /* On the settings that each side of the app has for itself */
+    #picker .setting .side { margin-left: 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--accent); }
+    #picker .setting[hidden] { display: none; }
     #picker .field { display: flex; gap: 0.5rem; }
     #picker .field input { flex: 1; min-width: 0; }
     #picker .actions.save { margin-top: auto; justify-content: flex-end; } /* bottom right */
@@ -338,8 +410,8 @@
       overflow-y: auto;
       padding: 0.5rem 0.75rem;
       border-radius: 0.375rem;
-      border: 1px solid #0f3460;
-      background: #1a1a2e;
+      border: 1px solid var(--line);
+      background: var(--background);
       font: 0.75rem/1.5 ui-monospace, Menlo, Consolas, monospace;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
@@ -352,8 +424,8 @@
     #picker input {
       padding: 0.5rem 0.75rem;
       border-radius: 0.375rem;
-      border: 1px solid #0f3460;
-      background: #1a1a2e;
+      border: 1px solid var(--line);
+      background: var(--background);
       color: #eee;
       font-size: 0.875rem;
     }
@@ -365,13 +437,13 @@
     :focus-visible { outline: 0.1875rem solid #fff; outline-offset: 0.125rem; }
     .card:focus-visible {
       transform: scale(1.05);
-      box-shadow: 0 0 1.25rem rgba(233, 69, 96, 0.8);
+      box-shadow: 0 0 1.25rem color-mix(in srgb, var(--accent) 80%, transparent);
       z-index: 1;
     }
     #profile-btn:focus-visible, #picker .who button:focus-visible, #picker .icon-choice button:focus-visible { outline: none; }
     #profile-btn:focus-visible .avatar, #picker .who button:focus-visible .avatar, #picker .icon-choice button:focus-visible .avatar { outline: 0.1875rem solid #fff; outline-offset: 0.1875rem; }
     .card, .retry { scroll-margin: 1.5rem; }
-    #picker .episode.watched::before { content: "▶"; margin-right: 0.5rem; color: #e94560; }
+    #picker .episode.watched::before { content: "▶"; margin-right: 0.5rem; color: var(--accent); }
     #picker .episodes { padding: 0.375rem; } /* room for the focus outline */
 
     /* TV mode: larger, with a margin for TVs that crop the screen edges */
@@ -393,9 +465,10 @@
 </head>
 <body>
   <header>
-    <h1>FS11 Stream</h1>
+    <h1><button id="app-btn" data-i18n-title="switchApp">FS11<span class="names"><span id="app-name">Stream</span><span id="other-app">Anime</span></span></button></h1>
     <button class="nav-btn cat-btn active" data-cat="films" data-i18n="films">Films</button>
     <button class="nav-btn cat-btn" data-cat="s-tv" data-i18n="series">Series</button>
+    <button class="nav-btn cat-btn" data-cat="manga-streaming-1" hidden>Anime</button>
     <button class="nav-btn cat-btn" data-cat="watching" data-i18n="watching">Watching</button>
     <button class="nav-btn cat-btn" data-cat="favorites" data-i18n="favorites">Favorites</button>
     <input id="search-box" type="text" data-i18n-placeholder="searchPlaceholder">
@@ -468,7 +541,7 @@
     // Each profile, { id, name, icon, settings }, has settings of its own, with
     // its favorites and what it watched. All profiles are in the same file, with
     // the few settings that they share.
-    const SHARED_SETTINGS = ["dataFolder", "defaultDomain", "domainOverride"];
+    const SHARED_SETTINGS = ["dataFolder", "defaultDomain", "domainOverride", "animeDomain", "animeOverride", "app"];
     // Drawn by scripts/profile-icons.js, in the icons folder
     const PROFILE_ICONS = [
       "fox", "panda", "robot", "astronaut", "cat", "ninja", "alien",
@@ -479,6 +552,28 @@
     let profile = shared.profiles.find(({ id }) => id === shared.profile) || shared.profiles[0];
     let settings = profile.settings;
     shared.profile = profile.id;
+
+    // The app has two sides, FS11 Stream and FS11 Anime. It opens on the last one
+    // used. The profiles are the same, but `own` has the settings that a profile
+    // has for each side; the others, such as those of the player, are common.
+    const SIDES = { stream: "Stream", anime: "Anime" };
+    const APPS = { stream: `FS11 ${SIDES.stream}`, anime: `FS11 ${SIDES.anime}` };
+    const DISPLAY_SETTINGS = ["language", "defaultOrder", "showInfo", "watchingDays"];
+    const PLAYBACK_SETTINGS = ["audio", "players"];
+    const OWN_SETTINGS = ["favorites", "watching", "progress", ...DISPLAY_SETTINGS, ...PLAYBACK_SETTINGS];
+    let isAnime = shared.app === "anime";
+    // What a profile has for one side. The anime start with the display and the
+    // playback of the films and series.
+    function ownOf({ settings: saved }, ofAnime) {
+      if (!ofAnime) return saved;
+      if (!saved.anime || typeof saved.anime !== "object") {
+        saved.anime = {};
+        for (const key of [...DISPLAY_SETTINGS, ...PLAYBACK_SETTINGS]) if (key in saved) saved.anime[key] = structuredClone(saved[key]);
+      }
+      return saved.anime;
+    }
+    const readOwn = () => ownOf(profile, isAnime);
+    let own = readOwn();
 
     function readProfiles() {
       const list = [];
@@ -504,25 +599,25 @@
     }
 
     // Do something, such as saving a position, for a profile that may no longer
-    // be the current one: its video goes on after a change of profile
-    function forProfile(owner, action) {
-      if (owner === profile) {
+    // be the current one: its video goes on after a change of profile, or of side
+    function forProfile(owner, ofAnime, action) {
+      if (owner === profile && ofAnime === isAnime) {
         action();
         return;
       }
       if (!shared.profiles.includes(owner)) return; // deleted since
-      const current = { profile, settings, watched, showingWatched };
-      [profile, settings, showingWatched] = [owner, owner.settings, false];
+      const current = { profile, settings, own, watched, showingWatched };
+      [profile, settings, own, showingWatched] = [owner, owner.settings, ownOf(owner, ofAnime), false];
       watched = readWatched();
       try {
         action();
       } finally {
-        ({ profile, settings, watched, showingWatched } = current);
+        ({ profile, settings, own, watched, showingWatched } = current);
       }
     }
 
     function saveSetting(key, value) {
-      (SHARED_SETTINGS.includes(key) ? shared : settings)[key] = value;
+      (SHARED_SETTINGS.includes(key) ? shared : OWN_SETTINGS.includes(key) ? own : settings)[key] = value;
       saveSettings();
     }
 
@@ -538,7 +633,7 @@
     // --- Language ----------------------------------------------------------
     // Texts are in messages.js. Elements with data-i18n (or -placeholder or
     // -title) get theirs from translate(), also when the language changes.
-    const readLanguage = () => (Object.hasOwn(MESSAGES, settings.language) ? settings.language : "en");
+    const readLanguage = () => (Object.hasOwn(MESSAGES, own.language) ? own.language : "en");
     let language = readLanguage();
 
     function t(key, values = {}) {
@@ -601,12 +696,22 @@
     const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     // --- Site domain -------------------------------------------------------
-    // The site changes domain now and then and announces the current one on
-    // DOMAIN_SOURCE. That is the default, unless the user sets another domain.
-    const DOMAIN_SOURCE = "https://fstream.info/";
-    let domainOverride = parseDomain(String(shared.domainOverride || ""));
-    // Last one announced, for when DOMAIN_SOURCE cannot be reached
-    let defaultDomain = parseDomain(String(shared.defaultDomain || "")) || "fs11.site";
+    // Each side has its site, which changes domain now and then: the one of the
+    // films and series announces it on a page, and an address of the other one
+    // always leads to it. That is the default, unless the user sets another domain.
+    const readSite = (source, overrideKey, defaultKey, first) => ({
+      source,
+      overrideKey,
+      defaultKey,
+      override: parseDomain(String(shared[overrideKey] || "")),
+      // Last one found, for when `source` cannot be reached
+      default: parseDomain(String(shared[defaultKey] || "")) || first,
+    });
+    const SITES = {
+      stream: readSite("https://fstream.info/", "domainOverride", "defaultDomain", "fs11.site"),
+      anime: readSite("https://french-manga.net/", "animeOverride", "animeDomain", "w16.french-manga.net"),
+    };
+    const siteOf = (ofAnime = isAnime) => SITES[ofAnime ? "anime" : "stream"];
 
     // The host name in a domain or URL, or null if there is no valid one.
     function parseDomain(text) {
@@ -619,40 +724,73 @@
       }
     }
 
-    function siteDomain() {
-      return domainOverride || defaultDomain;
+    function siteDomain(ofAnime) {
+      const site = siteOf(ofAnime);
+      return site.override || site.default;
     }
 
-    function siteUrl(pathAndQuery) {
-      return `https://${siteDomain()}${pathAndQuery}`;
+    function siteUrl(pathAndQuery, ofAnime) {
+      return `https://${siteDomain(ofAnime)}${pathAndQuery}`;
     }
 
-    // Read the announced domain. Throws if it cannot be found.
-    async function refreshDefaultDomain() {
-      const html = await fetchHtml(DOMAIN_SOURCE, { timeout: 8000 });
-      const link = new DOMParser().parseFromString(html, "text/html").getElementById("mainUrl");
-      const domain = parseDomain((link && link.getAttribute("href")) || "");
-      if (!domain) throw new Error(t("domainNotFound", { url: DOMAIN_SOURCE }));
-      log("INFO", `Default domain: ${domain} (was ${defaultDomain})`);
-      defaultDomain = domain;
-      saveSetting("defaultDomain", domain);
+    async function readAnnouncedDomain(url) {
+      const link = new DOMParser().parseFromString(await fetchHtml(url, { timeout: 8000 }), "text/html").getElementById("mainUrl");
+      return parseDomain((link && link.getAttribute("href")) || "");
+    }
+
+    // The domain that `url` leads to
+    function followDomain(url, redirectsLeft = 5) {
+      return new Promise((resolve, reject) => {
+        const req = https.request(url, { method: "HEAD", headers: { "User-Agent": UA }, timeout: 8000 }, ({ statusCode, headers }) => {
+          if (statusCode >= 300 && statusCode < 400 && headers.location && redirectsLeft) {
+            resolve(followDomain(new URL(headers.location, url).href, redirectsLeft - 1));
+          } else if (statusCode === 200) {
+            resolve(parseDomain(url));
+          } else {
+            reject(new Error(`HTTP ${statusCode} for ${url}`));
+          }
+        });
+        req.on("timeout", () => req.destroy(new Error(`Timeout for ${url}`)));
+        req.on("error", reject);
+        req.end();
+      });
+    }
+
+    // Find the current domain of a site. Throws if it cannot be found.
+    async function refreshDefaultDomain(site) {
+      const domain = await (site === SITES.anime ? followDomain : readAnnouncedDomain)(site.source);
+      if (!domain) throw new Error(t("domainNotFound", { url: site.source }));
+      log("INFO", `Default domain: ${domain} (was ${site.default})`);
+      site.default = domain;
+      saveSetting(site.defaultKey, domain);
+    }
+
+    // Lists wait for this, so that they never load from an outdated domain. Once
+    // for each site, when it is first needed.
+    function domainReady() {
+      const site = siteOf();
+      site.ready ||= site.override ? Promise.resolve() : refreshDefaultDomain(site).catch((err) => {
+        log("ERROR", `Keeping ${site.default}, domain refresh failed: ${err && err.stack ? err.stack : err}`);
+      });
+      return site.ready;
     }
 
     // --- Players -----------------------------------------------------------
-    // The site's players that the plugin can play, in the default order. The
+    // The players of each site that the app can play, in the default order. The
     // user's order is a list of { id, enabled } in the settings.
-    const PLAYER_NAMES = { vidzy: "Vidzy", uqload: "Uqload" };
-    let players = readPlayers(settings.players);
+    const PLAYER_NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid" };
+    const sitePlayers = () => ["vidzy", isAnime ? "luluvid" : "uqload"];
+    let players = readPlayers(own.players);
 
     function readPlayers(saved) {
       const list = [];
       for (const player of Array.isArray(saved) ? saved : []) {
         const id = player && player.id;
-        if (!Object.hasOwn(PLAYER_NAMES, id) || list.some((other) => other.id === id)) continue;
+        if (!sitePlayers().includes(id) || list.some((other) => other.id === id)) continue;
         list.push({ id, enabled: player.enabled !== false });
       }
       // Players added since the settings were saved go last
-      for (const id of Object.keys(PLAYER_NAMES)) {
+      for (const id of sitePlayers()) {
         if (!list.some((player) => player.id === id)) list.push({ id, enabled: true });
       }
       if (!list.some((player) => player.enabled)) list[0].enabled = true;
@@ -666,7 +804,7 @@
     // --- Favorites ---------------------------------------------------------
     // Cards kept in the settings, the latest one first. Each season of a series
     // is a card of its own, as in the site's lists.
-    let favorites = readCards(settings.favorites);
+    let favorites = readCards(own.favorites);
     let showingFavorites = false; // whether they are the list on screen
     let showingWatched = false; // the same for the titles being watched
 
@@ -753,7 +891,7 @@
     }
 
     // The sound of the films, "french" or "original"
-    const readAudio = () => (settings.audio === "original" ? "original" : "french");
+    const readAudio = () => (own.audio === "original" ? "original" : "french");
     let audio = readAudio();
 
     // --- Watching ------------------------------------------------------------
@@ -761,21 +899,26 @@
     // time. A series is at the last season watched. Kept for the longest choice of
     // the settings, so that choosing a longer time brings titles back.
     const WATCHING_DAYS = [5, 15, 30];
-    const readWatchingDays = () => (WATCHING_DAYS.includes(settings.watchingDays) ? settings.watchingDays : 15);
+    const readWatchingDays = () => (WATCHING_DAYS.includes(own.watchingDays) ? own.watchingDays : 15);
     let watchingDays = readWatchingDays();
     let watched = readWatched();
 
     function readWatched() {
-      const cards = readCards(settings.watching).filter(({ at }) => at);
+      const cards = readCards(own.watching).filter(({ at }) => at);
       // The first versions kept each season
       return cards.filter((card, i) => cards.findIndex((other) => seriesKey(other) === seriesKey(card)) === i);
     }
 
     // The same for all the seasons of a series, which the site only links by
     // their names
-    function seriesKey({ id, title, series }) {
+    function seriesKey(card) {
+      return seriesName(card).toLowerCase() || card.id;
+    }
+
+    // Without the season, or "" if the title has none
+    function seriesName({ title, series }) {
       const m = series && /^(.*?)[\s\-–/:]*\bsaison\s+\d+/i.exec(title);
-      return (m && m[1].toLowerCase()) || id;
+      return (m && m[1]) || "";
     }
 
     function watchedSince(days) {
@@ -813,7 +956,7 @@
 
     // `played` is from 0 to 1, or null if there is nothing to go on with
     function readProgress(id, number = null) {
-      const saved = (settings.progress || {})[progressKey(id, number)];
+      const saved = (own.progress || {})[progressKey(id, number)];
       if (Array.isArray(saved) && saved[0] >= 0 && saved[1] > 0) {
         const [position, length] = saved;
         const isSeen = position >= length;
@@ -827,7 +970,7 @@
     // Nothing to resume for a video just started, or at its credits
     function saveProgress(card, episode, position, length) {
       const number = episode && episode.number;
-      const progress = { ...settings.progress };
+      const progress = { ...own.progress };
       const key = progressKey(card.id, number);
       if (position >= length * 0.95) progress[key] = [Math.floor(length), Math.floor(length)];
       else if (position >= 60) progress[key] = [Math.floor(position), Math.floor(length)];
@@ -835,7 +978,7 @@
       const old = watched.find(({ id }) => id === card.id);
       if (old && old.position) {
         delete old.position;
-        settings.watching = watched;
+        own.watching = watched;
       }
       saveSetting("progress", progress);
     }
@@ -884,33 +1027,47 @@
       if (showingWatched) loadCategory("watching", { keepPicker: true });
     }
 
-    // The genres of the site's menus, with the names of their lists of films
-    // and of series; null if there is none
+    // The genres of the sites' menus, with the names of their lists of films, of
+    // series and of anime; null if there is none. For the anime, it is the longest
+    // of the lists of a genre and of a tag, as "field/value".
     const GENRES = {
-      action: ["actions", "action-serie-"],
-      adventure: ["aventures", "aventure-series-"],
-      animation: ["animations", "animation-serie-"],
-      biopic: ["biopics", "serie-biopic-"],
-      comedy: ["comedies", "comedie-serie-"],
-      crime: ["policiers", "policier-series-"],
-      documentary: ["documentaires", "documentaire-serie-"],
-      drama: ["drames", "drame-serie-"],
-      family: ["familles", "familles-series-"],
-      fantasy: ["fantastiques", "fantastique-series-"],
-      historical: ["historiques", "serie-historiques-"],
-      horror: ["epouvante-horreurs", "horreur-serie-"],
-      kDrama: [null, "k-drama-"],
-      legal: [null, "judiciare-series-"],
-      liveShows: ["spectacle", null],
-      martialArts: ["art-martiaux", null],
-      medical: [null, "medical-series-"],
-      realityTv: [null, "streaming-tv-realits"],
-      romance: ["romances", "romance-series-"],
-      scienceFiction: ["science-fictions", "science-fiction-series-"],
-      spy: ["espionnages", null],
-      thriller: ["thrillers", "thriller-series-"],
-      war: ["guerres", null],
-      western: ["westerns", "western-series-"],
+      action: ["actions", "action-serie-", "manga_genre/Action"],
+      adventure: ["aventures", "aventure-series-", "tagz/adventure"],
+      animation: ["animations", "animation-serie-", null],
+      biopic: ["biopics", "serie-biopic-", null],
+      comedy: ["comedies", "comedie-serie-", "manga_genre/Comédie"],
+      crime: ["policiers", "policier-series-", "manga_genre/Crime"],
+      documentary: ["documentaires", "documentaire-serie-", null],
+      drama: ["drames", "drame-serie-", "manga_genre/Drame"],
+      family: ["familles", "familles-series-", null],
+      fantasy: ["fantastiques", "fantastique-series-", "tagz/fantasy"],
+      historical: ["historiques", "serie-historiques-", "tagz/historical"],
+      horror: ["epouvante-horreurs", "horreur-serie-", "tagz/horror"],
+      isekai: [null, null, "tagz/isekai"],
+      kDrama: [null, "k-drama-", null],
+      legal: [null, "judiciare-series-", null],
+      liveShows: ["spectacle", null, null],
+      magic: [null, null, "tagz/magic"],
+      martialArts: ["art-martiaux", null, "tagz/martial arts"],
+      mecha: [null, null, "tagz/mecha"],
+      medical: [null, "medical-series-", null],
+      music: [null, null, "tagz/music"],
+      mystery: [null, null, "manga_genre/Mystère"],
+      psychological: [null, null, "tagz/psychological"],
+      realityTv: [null, "streaming-tv-realits", null],
+      romance: ["romances", "romance-series-", "tagz/romance"],
+      school: [null, null, "tagz/school"],
+      scienceFiction: ["science-fictions", "science-fiction-series-", "manga_genre/Science-Fiction"],
+      seinen: [null, null, "tagz/seinen"],
+      shoujo: [null, null, "tagz/shoujo"],
+      shounen: [null, null, "tagz/shounen"],
+      sliceOfLife: [null, null, "tagz/slice of life"],
+      sports: [null, null, "tagz/sports"],
+      spy: ["espionnages", null, null],
+      supernatural: [null, null, "tagz/supernatural"],
+      thriller: ["thrillers", "thriller-series-", "manga_genre/Thriller"],
+      war: ["guerres", null, "tagz/war"],
+      western: ["westerns", "western-series-", null],
     };
     // The countries of the site's menus, which are the original language of the
     // films. Series have none.
@@ -940,19 +1097,23 @@
     const chosenFilters = {};
 
     function genreSlug(genre, cat) {
-      return GENRES[genre][cat === SERIES_CATEGORY ? 1 : 0];
+      return GENRES[genre][cat === ANIME_CATEGORY ? 2 : cat === SERIES_CATEGORY ? 1 : 0];
     }
 
-    // The countries, and the only genre that is not a category for the site
-    const isField = (filter) => filter === "liveShows" || Object.hasOwn(COUNTRIES, filter);
+    // The field and the value of the filters that are not categories for the site, or null
+    function fieldFilter(cat, filter) {
+      if (Object.hasOwn(COUNTRIES, filter)) return ["lang", COUNTRIES[filter]];
+      if (cat === ANIME_CATEGORY && filter) return genreSlug(filter, cat).split("/");
+      return filter === "liveShows" ? ["genre-1", genreSlug(filter, cat)] : null;
+    }
 
     // The categories are named as in the site's addresses
     function categoryPageUrl(cat, page, filter) {
       const start = page > 1 ? `cstart=${page}&` : "";
-      const country = COUNTRIES[filter];
-      if (country) return siteUrl(`/index.php?${start}do=xfsearch&xfname=lang&xf=${encodeURIComponent(country)}`);
+      const field = fieldFilter(cat, filter);
+      if (field) return siteUrl(`/index.php?${start}do=xfsearch&xfname=${field[0]}&xf=${encodeURIComponent(field[1])}`);
       const slug = filter ? genreSlug(filter, cat) : cat;
-      return siteUrl(`/index.php?${start}${isField(filter) ? "do=xfsearch&xfname=genre-1&xf=" : "do=cat&category="}${slug}`);
+      return siteUrl(`/index.php?${start}do=cat&category=${slug}`);
     }
 
     // The orders of the categories, by the names the site gives them; newest
@@ -963,7 +1124,7 @@
       mostWatched: ["news_read", "desc"],
       aToZ: ["title", "asc"],
     };
-    const readDefaultOrder = () => (Object.hasOwn(ORDERS, settings.defaultOrder) ? settings.defaultOrder : "newest");
+    const readDefaultOrder = () => (Object.hasOwn(ORDERS, own.defaultOrder) ? own.defaultOrder : "newest");
     let defaultOrder = readDefaultOrder();
     let chosenOrders = {}; // by category, until the app is closed
     const sortEl = document.getElementById("sort");
@@ -971,7 +1132,7 @@
     // The site remembers the order for the session; without one, each page needs it
     function fetchCategoryPage(cat, page, order, filter) {
       const sort = ORDERS[order];
-      const kind = isField(filter) ? "xfsearch" : "cat";
+      const kind = fieldFilter(cat, filter) ? "xfsearch" : "cat";
       return fetchHtml(categoryPageUrl(cat, page, filter), {
         form: sort && {
           dlenewssortby: sort[0],
@@ -1085,15 +1246,19 @@
       return el.value;
     }
 
-    // Categories whose cards are series seasons rather than films
+    // Categories whose cards are seasons rather than films. The few films among the
+    // anime are the same for the site, with one episode.
+    const FILMS_CATEGORY = "films";
     const SERIES_CATEGORY = "s-tv";
+    const ANIME_CATEGORY = "manga-streaming-1";
 
-    // Parse movie cards: poster links with /index.php?newsid=NNN and TMDB posters
+    // Parse movie cards: poster links with /index.php?newsid=NNN, after the domain
+    // for the anime, and TMDB posters
     function parseCards(html, series = false) {
       const cards = [];
       const seen = new Set();
       // Match: <a class="short-poster ..." href="/index.php?newsid=NNN" alt="Title"> ... <img src="TMDB_URL" ...>
-      const re = /<a[^>]*class="[^"]*short-poster[^"]*"[^>]*href="\/index\.php\?newsid=(\d+)"[^>]*alt="([^"]*)"[^>]*>[\s\S]*?<img[^>]*src="(https:\/\/image\.tmdb\.org[^"]*)"/g;
+      const re = /<a[^>]*class="[^"]*short-poster[^"]*"[^>]*href="(?:https:\/\/[^"/]+)?\/index\.php\?newsid=(\d+)"[^>]*alt="([^"]*)"[^>]*>[\s\S]*?<img[^>]*src="(https:\/\/image\.tmdb\.org[^"]*)"/g;
       let m;
       while ((m = re.exec(html)) !== null) {
         const id = m[1];
@@ -1112,19 +1277,20 @@
     // Parse the HTML fragment returned by the site's live search endpoint.
     // Films link to /NNN-slug.html; series carry a JSON list of seasons, which
     // becomes one card per season.
-    function parseSearchResults(html) {
+    function parseSearchResults(html, ofAnime = isAnime) {
       const doc = new DOMParser().parseFromString(html, "text/html");
       const cards = [];
       const seen = new Set();
-      const add = (link, title, poster, series) => {
+      const add = (link, name, poster, series) => {
         const m = /^\/(\d+)-/.exec(link || "");
         if (!m || seen.has(m[1])) return;
         seen.add(m[1]);
+        const title = name.replace(/\s+/g, " ").trim();
         cards.push({
           id: m[1],
-          title: title.replace(/\s+/g, " ").trim(),
+          title: ofAnime ? title.replace(/\s*\(\d{4}\)$/, "") : title, // the lists do not have the year
           poster: /^https:\/\//.test(poster || "") ? poster : "",
-          series,
+          series: series || ofAnime,
         });
       };
       for (const item of doc.querySelectorAll(".search-item")) {
@@ -1156,8 +1322,9 @@
     // --- Details of the selected title -------------------------------------
     const INFO_PAUSE = 300; // ms on a title before its details are loaded
     const infoEl = document.getElementById("info");
-    const knownDetails = new Map(); // by title id
-    let showInfo = settings.showInfo === true;
+    const knownDetails = new Map(); // by title
+    const detailsKey = ({ id }) => `${isAnime ? "anime/" : ""}${id}`;
+    let showInfo = own.showInfo === true;
     let infoCard = null; // the title selected
     let infoFailed = false;
     let infoTimer;
@@ -1195,8 +1362,8 @@
         length: fact("runtime"),
         minimumAge: /^\d+$/.test(age) ? age : "",
         genres: fact("genres"),
-        director: people(/^Réalisateur/),
-        cast: people(/^(Acteurs|Avec)/),
+        director: people(/^(Réalisateur|Director)/),
+        cast: people(/^(Acteurs|Avec|Casting)/),
       };
     }
 
@@ -1209,12 +1376,13 @@
       if (changed) infoEl.scrollTop = 0;
       renderInfo();
       clearTimeout(infoTimer);
-      if (!card || knownDetails.has(card.id)) return;
+      if (!card || knownDetails.has(detailsKey(card))) return;
+      const key = detailsKey(card);
       // Not for each title passed on the way to another
       infoTimer = setTimeout(async () => {
         try {
           const html = await fetchHtml(siteUrl(`/index.php?newsid=${card.id}`), { quiet: true });
-          knownDetails.set(card.id, parseDetails(html));
+          knownDetails.set(key, parseDetails(html));
           if (infoCard === card) infoFailed = false;
         } catch (err) {
           log("ERROR", `No details for ${card.id}: ${err.message}`);
@@ -1245,7 +1413,7 @@
         infoEl.appendChild(el);
       };
       add("h2", displayTitle(infoCard.title));
-      const details = knownDetails.get(infoCard.id);
+      const details = knownDetails.get(detailsKey(infoCard));
       if (!details) {
         add("p", t(infoFailed ? "infoError" : "loading"));
         return;
@@ -1273,7 +1441,7 @@
     function fillCard(el, card) {
       el.dataset.id = card.id;
       const img = el.querySelector("img");
-      if (img.src !== card.poster) img.src = card.poster;
+      if (img.getAttribute("src") !== card.poster) img.src = card.poster;
       const title = el.querySelector(".title");
       title.dataset.title = card.title || "";
       title.textContent = displayTitle(card.title);
@@ -1439,13 +1607,13 @@
       showLoading();
       setStatus(t("loadingCategory"));
       try {
-        await domainReady;
+        await domainReady();
         if (load !== currentLoad) return;
         log("INFO", `Fetching: ${categoryPageUrl(cat, 1, filter)} by ${order}`);
         const html = await fetchCategoryPage(cat, 1, order, filter);
         if (load !== currentLoad) return;
         log("INFO", `Fetched ${html.length} bytes`);
-        const series = cat === SERIES_CATEGORY;
+        const series = cat !== FILMS_CATEGORY;
         const cards = parseCards(html, series);
         log("INFO", `Parsed ${cards.length} cards`);
         if (cards.length === 0) {
@@ -1506,14 +1674,14 @@
     }
 
     // Returns [{ version, episodes: [{ number, title }] }], keeping only
-    // episodes that one of the enabled players has.
-    function parseEpisodes(json) {
+    // episodes that one of these players has.
+    function parseEpisodes(json, order = enabledPlayers()) {
       const data = JSON.parse(json);
       const info = data.info || {};
       return Object.keys(VERSION_LABELS).map((version) => ({
         version,
         episodes: Object.entries(data[version] || {})
-          .filter(([number, embeds]) => /^\d+$/.test(number) && embeds && enabledPlayers().some((id) => embeds[id]))
+          .filter(([number, embeds]) => /^\d+$/.test(number) && embeds && order.some((id) => embeds[id]))
           .map(([number]) => ({
             number: Number(number),
             // Untitled episodes come as "Épisode N", which the label already says
@@ -1525,12 +1693,13 @@
 
     // Every season of a series, `card` included, as cards in order. The site
     // keeps one entry per season; they share a tag, found with the metadata.
-    async function fetchSeasons(card) {
-      const { meta } = JSON.parse(await fetchHtml(siteUrl(`/engine/ajax/film_api.php?id=${card.id}`)));
+    async function fetchSeasons(card, ofAnime = isAnime) {
+      if (ofAnime) return fetchAnimeSeasons(card);
+      const { meta } = JSON.parse(await fetchHtml(siteUrl(`/engine/ajax/film_api.php?id=${card.id}`, false)));
       const tag = String((meta && meta.tagz) || "");
       if (!/^s-\d+$/.test(tag)) return [card];
       const others = JSON.parse(await fetchHtml(
-        siteUrl(`/engine/ajax/get_seasons.php?serie_tag=${tag}&news_id=${card.id}`),
+        siteUrl(`/engine/ajax/get_seasons.php?serie_tag=${tag}&news_id=${card.id}`, false),
       ));
       const seasons = [card];
       for (const { id, title } of others) {
@@ -1542,7 +1711,43 @@
           series: true,
         });
       }
-      return seasons.sort((a, b) => seasonNumber(a) - seasonNumber(b));
+      return inOrder(seasons);
+    }
+
+    // A season can be in several parts, such as "Saison 4 - Final Part"
+    const inOrder = (seasons) => seasons.sort((a, b) => seasonNumber(a) - seasonNumber(b) || a.title.length - b.title.length);
+
+    // The anime have no tag, and are found by name: with the search or, as it only
+    // gives 20 titles, with the list of seasons too. That one just has their
+    // numbers, and mixes some series whose names start the same.
+    const SEARCH_LIMIT = 20;
+    async function fetchAnimeSeasons(card) {
+      const name = seriesName(card);
+      if (!name) return [card];
+      const results = parseSearchResults(await fetchHtml(
+        siteUrl("/engine/ajax/search.php", true), { form: { query: `${name} - Saison`, page: 1 } },
+      ), true);
+      const seasons = [card, ...results.filter(({ id, ...other }) => id !== card.id && seriesKey(other) === seriesKey(card))];
+      if (results.length >= SEARCH_LIMIT) {
+        const query = new URLSearchParams({ serie_tag: "", news_id: 0, title_base: name });
+        const others = JSON.parse(await fetchHtml(siteUrl(`/engine/ajax/get_seasons.php?${query}`, true)));
+        // The name in the address of the page
+        const nameOf = ({ full_url: address }) => (/\/\d+-(.+)-saison-\d+/.exec(address) || [])[1];
+        const own = others.find(({ id }) => String(id) === card.id);
+        for (const other of own ? others : []) {
+          const id = String(other.id);
+          const isFilm = Number(other.season_number) === 999;
+          if (!/^\d+$/.test(id) || isFilm || nameOf(other) !== nameOf(own) || seasons.some((season) => season.id === id)) continue;
+          seasons.push({ id, title: `${name} - Saison ${Number(other.season_number)}`, poster: card.poster, series: true });
+        }
+      }
+      return inOrder(seasons);
+    }
+
+    // By version, as parseEpisodes gives them
+    async function fetchEpisodes({ id }, ofAnime = isAnime, order = undefined) {
+      const path = ofAnime ? "/engine/ajax/manga_episodes_api.php" : "/ep-data.php";
+      return parseEpisodes(await fetchHtml(siteUrl(`${path}?id=${id}`, ofAnime)), order);
     }
 
     function seasonNumber(card) {
@@ -1553,13 +1758,13 @@
     // What follows an episode, as { card, episode }, or null: the next one of the
     // season or, after the last one, the first of the next season. Only in the same
     // version, and never past an episode or a season that is missing.
-    async function findNextEpisode(card, { version, number }) {
-      const load = async ({ id }) => parseEpisodes(await fetchHtml(siteUrl(`/ep-data.php?id=${id}`)));
+    async function findNextEpisode({ card, episode: { version, number }, order, isAnime: ofAnime }) {
+      const load = (season) => fetchEpisodes(season, ofAnime, order);
       const numbers = (versions) => (versions.find((entry) => entry.version === version) || { episodes: [] }).episodes.map((e) => e.number);
       const versions = await load(card);
       if (numbers(versions).includes(number + 1)) return { card, episode: { version, number: number + 1 } };
       if (versions.some(({ episodes }) => episodes.some((e) => e.number > number))) return null;
-      const season = (await fetchSeasons(card)).find((other) => seasonNumber(other) === seasonNumber(card) + 1);
+      const season = (await fetchSeasons(card, ofAnime)).find((other) => seasonNumber(other) === seasonNumber(card) + 1);
       if (!season) return null;
       const [first] = numbers(await load(season));
       return first === undefined ? null : { card: season, episode: { version, number: first } };
@@ -1614,7 +1819,10 @@
         const row = make("div", "versions seasons");
         for (const season of seasons) {
           const number = seasonNumber(season);
-          const button = make("button", "nav-btn", number === Infinity ? season.title : t("season", { number }));
+          const isAlone = seasons.filter((other) => seasonNumber(other) === number).length === 1;
+          const label = number === Infinity ? season.title
+            : isAlone ? t("season", { number }) : displayTitle(season.title.replace(/^.*?(?=saison\s*\d)/i, ""));
+          const button = make("button", "nav-btn", label);
           button.classList.toggle("active", season.id === card.id);
           button.addEventListener("click", () => {
             if (season.id !== card.id) openPicker(season, seasons);
@@ -1628,7 +1836,7 @@
 
       let versions;
       try {
-        versions = parseEpisodes(await fetchHtml(siteUrl(`/ep-data.php?id=${card.id}`)));
+        versions = await fetchEpisodes(card);
       } catch (err) {
         if (load === pickerLoad && knownSeasons) showSeasons(knownSeasons);
         if (load !== pickerLoad) return;
@@ -1664,7 +1872,8 @@
           addProgress(button);
           showProgress(button, card.id, number);
           button.addEventListener("click", () => {
-            launchStream(card, { version, number }, readProgress(card.id, number).position);
+            const episode = { version, number };
+            launchStream(card, episode, readProgress(card.id, number).position);
           });
           episodesEl.appendChild(button);
         }
@@ -1720,9 +1929,13 @@
           <div class="body">
             <div class="tabs" role="tablist" aria-orientation="vertical">
               <button type="button" role="tab" aria-selected="false" data-show-tab="profile" data-i18n="profile"></button>
-              <button type="button" role="tab" aria-selected="false" data-show-tab="display" data-i18n="display"></button>
-              <button type="button" role="tab" aria-selected="false" data-show-tab="playback" data-i18n="playback"></button>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="player" data-i18n="player"></button>
               <button type="button" role="tab" aria-selected="false" data-show-tab="application" data-i18n="application"></button>
+              <div class="line" id="own-tabs"></div>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="display" data-i18n="display"></button>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="favorites" data-i18n="favorites"></button>
+              <button type="button" role="tab" aria-selected="false" data-show-tab="playback" data-i18n="playback"></button>
+              <div class="line"></div>
               <button type="button" role="tab" aria-selected="false" data-show-tab="logs" data-i18n="logs"></button>
             </div>
             <div class="tab" data-tab="profile">
@@ -1736,15 +1949,6 @@
               <div class="setting">
                 <div class="label" data-i18n="profileIcon"></div>
                 <div id="icon-row"></div>
-              </div>
-              <div class="setting">
-                <div class="label" data-i18n="favorites"></div>
-                <div class="confirm" id="favorites-row">
-                  <span class="text" role="status"></span>
-                  <button type="button" class="nav-btn" data-action="reset-favorites" data-i18n="resetFavorites"></button>
-                  <button type="button" class="nav-btn" data-action="keep-favorites" data-i18n="cancel"></button>
-                  <button type="button" class="nav-btn active" data-action="delete-favorites" data-i18n="deleteFavorites"></button>
-                </div>
               </div>
               <div class="setting">
                 <div class="label" data-i18n="deleteProfile"></div>
@@ -1766,7 +1970,7 @@
                 <div class="versions" id="orders"></div>
               </div>
               <div class="setting">
-                <div class="label" data-i18n="info"></div>
+                <div class="label" data-i18n="${isAnime ? "infoAnime" : "info"}"></div>
                 <div class="note" data-i18n="infoHelp"></div>
                 <div class="versions" id="info-choice">
                   <button type="button" class="nav-btn" data-info="true" data-i18n="playerOn"></button>
@@ -1775,12 +1979,23 @@
               </div>
               <div class="setting">
                 <div class="label" data-i18n="watching"></div>
-                <div class="note" data-i18n="watchingHelp"></div>
+                <div class="note" data-i18n="${isAnime ? "watchingHelpAnime" : "watchingHelp"}"></div>
                 <div class="versions" id="watching-days"></div>
               </div>
             </div>
-            <div class="tab" data-tab="playback" hidden>
+            <div class="tab" data-tab="favorites" hidden>
               <div class="setting">
+                <div class="label" data-i18n="favorites"></div>
+                <div class="confirm" id="favorites-row">
+                  <span class="text" role="status"></span>
+                  <button type="button" class="nav-btn" data-action="reset-favorites" data-i18n="resetFavorites"></button>
+                  <button type="button" class="nav-btn" data-action="keep-favorites" data-i18n="cancel"></button>
+                  <button type="button" class="nav-btn active" data-action="delete-favorites" data-i18n="deleteFavorites"></button>
+                </div>
+              </div>
+            </div>
+            <div class="tab" data-tab="playback" hidden>
+              <div class="setting" id="audio">
                 <div class="label" data-i18n="audio"></div>
                 <div class="note" data-i18n="audioHelp"></div>
                 <div class="versions" id="audio-choice">
@@ -1794,6 +2009,9 @@
                 <div class="list"></div>
                 <div class="note" id="players-note" role="status"></div>
               </div>
+            </div>
+            <div class="tab" data-tab="player" hidden>
+              <div class="note" data-i18n="bothHelp"></div>
               <div class="setting">
                 <div class="label" data-i18n="onTop"></div>
                 <div class="note" data-i18n="onTopHelp"></div>
@@ -1814,7 +2032,7 @@
             <div class="tab" data-tab="application" hidden>
               <div class="note" data-i18n="sharedHelp"></div>
               <div class="setting">
-                <label for="domain-input" data-i18n="domainLabel"></label>
+                <label for="domain-input"><span data-i18n="domainLabel"></span><span class="side"></span></label>
                 <input id="domain-input" type="text" spellcheck="false" autocomplete="off">
                 <div class="note" id="domain-note" role="status"></div>
                 <div class="actions">
@@ -1848,17 +2066,20 @@
         </form>`;
       translate(pickerEl);
       const form = pickerEl.querySelector("form");
+      for (const el of form.querySelectorAll(".side")) el.textContent = APPS[isAnime ? "anime" : "stream"];
+      form.querySelector("#own-tabs").textContent = SIDES[isAnime ? "anime" : "stream"];
       const versionEl = form.querySelector("#version");
       const showVersion = () => appVersion().then((version) => { versionEl.textContent = t("version", { version }); });
       showVersion();
+      const site = siteOf(); // changing side closes the settings
       const input = form.querySelector("#domain-input");
       const note = form.querySelector("#domain-note");
       const showNote = (msg = "", isError = false) => {
-        input.placeholder = defaultDomain;
-        note.textContent = msg || t("domainDefault", { domain: defaultDomain });
+        input.placeholder = site.default;
+        note.textContent = msg || t("domainDefault", { domain: site.default, source: parseDomain(site.source) });
         note.classList.toggle("error", isError);
       };
-      input.value = domainOverride || "";
+      input.value = site.override || "";
       showNote();
 
       const folderInput = form.querySelector("#folder-input");
@@ -1990,6 +2211,8 @@
       };
       showDays();
 
+      // Only for the films: the anime have their versions above the episodes
+      form.querySelector("#audio").hidden = isAnime;
       const audioButtons = form.querySelectorAll("#audio-choice button");
       const markAudio = () => {
         for (const button of audioButtons) button.classList.toggle("active", button.dataset.audio === audio);
@@ -2104,25 +2327,25 @@
         showNote(t("refreshing"));
         let error = null;
         try {
-          await refreshDefaultDomain();
+          await refreshDefaultDomain(site);
         } catch (err) {
           error = err;
           log("ERROR", `Domain refresh failed: ${err && err.stack ? err.stack : err}`);
         }
         refreshing = false;
         if (error) setStatus(t("domainStatusFailed", { error: error.message }), "error");
-        else setStatus(t("domainStatus", { domain: defaultDomain }), "success");
+        else setStatus(t("domainStatus", { domain: site.default }), "success");
         if (load === pickerLoad) {
-          if (error) showNote(t("refreshFailed", { error: error.message, domain: defaultDomain }), true);
-          else showNote(t("refreshed", { domain: defaultDomain }));
+          if (error) showNote(t("refreshFailed", { error: error.message, domain: site.default }), true);
+          else showNote(t("refreshed", { domain: site.default }));
         }
-        if (siteDomain() !== before) reloadList();
+        if (site === siteOf() && siteDomain() !== before) reloadList();
       };
       const setOverride = (domain) => {
         const before = siteDomain();
-        const hadOverride = domainOverride !== null;
-        domainOverride = domain;
-        saveSetting("domainOverride", domain || "");
+        const hadOverride = site.override !== null;
+        site.override = domain;
+        saveSetting(site.overrideKey, domain || "");
         input.value = domain || "";
         log("INFO", `Domain override: ${domain || "none"}`);
         if (siteDomain() !== before) reloadList();
@@ -2139,14 +2362,14 @@
           showNote(t("domainInvalid"), true);
           return;
         }
-        if (domain !== domainOverride) {
+        if (domain !== site.override) {
           // Saved first: it is copied along if the folder changes too
-          saveSetting("domainOverride", domain || "");
+          saveSetting(site.overrideKey, domain || "");
         }
         const restarting = setFolder(folderInput.value.trim());
         // A refused folder keeps the dialog open to show why
         if (restarting === false) setOverride(domain);
-        else if (restarting === null) saveSetting("domainOverride", domainOverride || "");
+        else if (restarting === null) saveSetting(site.overrideKey, site.override || "");
       });
       form.addEventListener("click", (e) => {
         const { action, showTab: tab } = e.target.dataset;
@@ -2159,7 +2382,7 @@
         else if (action === "delete-favorites") {
           resetFavorites();
           showFavorites(false);
-          focusEl(nameInput); // the reset button is gone
+          focusEl(form.querySelector(".tabs .active")); // the reset button is gone
         }
         else if (action === "rename") rename();
         else if (action === "ask-delete") focusEl(showDeletion(true)("keep-profile"));
@@ -2354,30 +2577,19 @@
 
     function switchProfile(next) {
       closePicker();
-      const films = headerEl.querySelector('[data-cat="films"]');
-      // The films stay on screen if this profile has them in the same order
-      const wasDefault = films.classList.contains("active") && searchBox.value.trim().length < 2
-        && !chosenFilters.films && !chosenOrders.films;
+      const first = firstCategory();
+      const { cat } = first.dataset;
+      // The first list stays on screen if this profile has them in the same order
+      const wasDefault = first.classList.contains("active") && searchBox.value.trim().length < 2
+        && !chosenFilters[cat] && !chosenOrders[cat];
       const previousOrder = defaultOrder;
       profile = next;
       settings = next.settings;
       shared.profile = next.id;
       log("INFO", `Profile: ${next.id}`);
       // The same as when the app starts
-      language = readLanguage();
-      players = readPlayers(settings.players);
-      favorites = readCards(settings.favorites);
-      audio = readAudio();
-      watchingDays = readWatchingDays();
-      watched = readWatched();
-      defaultOrder = readDefaultOrder();
-      chosenOrders = {};
-      for (const cat of Object.keys(chosenFilters)) delete chosenFilters[cat];
+      readOwnSettings();
       pickerVersion = "vf";
-      showInfo = settings.showInfo === true;
-      document.documentElement.classList.toggle("with-info", showInfo);
-      document.documentElement.lang = language;
-      translate(document);
       showProfile();
       renderInfo();
       if ((settings.tvMode === true) !== isTvMode()) setTvMode(!isTvMode());
@@ -2391,12 +2603,61 @@
         selectInfo(infoCard);
         loadMoreIfNeeded();
       } else {
-        films.click();
+        first.click();
       }
       setStatus(t("profileChanged", { name: profileName(profile) }), "success");
       focusHeader();
       saveSettings(); // after it, to leave its error on screen
     }
+
+    // What the profile has for this side of the app, and nothing chosen yet
+    function readOwnSettings() {
+      own = readOwn();
+      language = readLanguage();
+      document.documentElement.lang = language;
+      translate(document);
+      showInfo = own.showInfo === true;
+      document.documentElement.classList.toggle("with-info", showInfo);
+      favorites = readCards(own.favorites);
+      watchingDays = readWatchingDays();
+      watched = readWatched();
+      defaultOrder = readDefaultOrder();
+      players = readPlayers(own.players);
+      audio = readAudio();
+      chosenOrders = {};
+      for (const cat of Object.keys(chosenFilters)) delete chosenFilters[cat];
+    }
+
+    // --- The two sides of the app ------------------------------------------
+    const appBtn = document.getElementById("app-btn");
+    const firstCategory = () => document.querySelector(".cat-btn:not([hidden])");
+
+    // The name, the colors and the categories of this side
+    function showApp() {
+      document.getElementById("app-name").textContent = SIDES[isAnime ? "anime" : "stream"];
+      document.getElementById("other-app").textContent = SIDES[isAnime ? "stream" : "anime"];
+      document.documentElement.classList.toggle("anime", isAnime);
+      for (const btn of document.querySelectorAll(".cat-btn")) {
+        const { cat } = btn.dataset;
+        if (cat !== "watching" && cat !== "favorites") btn.hidden = (cat === ANIME_CATEGORY) !== isAnime;
+      }
+      searchBox.dataset.i18nPlaceholder = isAnime ? "searchAnime" : "searchPlaceholder";
+      searchBox.placeholder = t(searchBox.dataset.i18nPlaceholder);
+    }
+
+    function switchApp() {
+      closePicker();
+      isAnime = !isAnime;
+      pickerVersion = "vf";
+      log("INFO", `App: ${isAnime ? "anime" : "stream"}`);
+      readOwnSettings();
+      showApp();
+      showProfile(); // in the language of this side
+      firstCategory().click();
+      saveSetting("app", isAnime ? "anime" : "stream"); // after it, to leave its error on screen
+    }
+
+    appBtn.addEventListener("click", switchApp);
 
     // The first icon that no profile has, or the least used
     function freeIcon() {
@@ -2432,11 +2693,13 @@
 
     // With the settings of the current profile, but nothing watched and no favorites
     function addProfile(name, icon) {
+      const copy = structuredClone(settings);
+      const nothing = { favorites: [], watching: [], progress: {} };
       const added = {
         id: Math.max(...shared.profiles.map(({ id }) => id)) + 1,
         name,
         icon,
-        settings: { ...structuredClone(settings), favorites: [], watching: [], progress: {} },
+        settings: { ...copy, ...nothing, ...(copy.anime && { anime: { ...copy.anime, ...nothing } }) },
       };
       shared.profiles.push(added);
       switchProfile(added);
@@ -2740,7 +3003,7 @@
     // --- Videos ------------------------------------------------------------
     // Each one plays in a window of its own (player.html), which finds it and
     // tells what happens to it.
-    const videos = new Map(); // by key: { card, episode, profile, label }
+    const videos = new Map(); // by key: { card, episode, profile, label, order }, with the players to try
     let latest = null; // the key of the last one opened, which has the status bar
 
     function formatTime(seconds) {
@@ -2796,16 +3059,17 @@
     // `from` a number of seconds.
     const startAt = (from) => Math.max(0, from - 10); // a reminder of what came before
     const videoLabel = (card, episode) => displayTitle(card.title || card.id) + (episode ? ` - ${t("episode", { number: episode.number })}` : "");
-    const videoKey = (card, episode) => [card.id, episode && episode.version, episode && episode.number].join("/");
+    const videoKey = (card, episode, ofAnime) => [ofAnime ? "anime" : "", card.id, episode && episode.version, episode && episode.number].join("/");
     function launchStream(card, episode = null, from = 0) {
       const label = videoLabel(card, episode);
-      const key = videoKey(card, episode);
+      const key = videoKey(card, episode, isAnime);
       if (videos.has(key)) {
         log("INFO", `launchStream: ${key} is already open`);
         ipcRenderer.send("show-player", key);
         return;
       }
-      const video = { card, episode, profile, label };
+      const order = enabledPlayers();
+      const video = { card, episode, profile, label, order, isAnime };
       videos.set(key, video);
       latest = key;
       log("INFO", `launchStream: ${key} on ${siteDomain()}`);
@@ -2814,11 +3078,12 @@
         key,
         title: label,
         domain: siteDomain(),
+        isAnime,
         id: card.id,
         episode: episode && episode.number,
         version: episode && episode.version,
         audio,
-        order: enabledPlayers(),
+        order,
         from: startAt(from),
         isTv: isTvMode(),
         isOnTop: isOnTop(),
@@ -2829,37 +3094,37 @@
     }
 
     const VIDEO_EVENTS = {
-      started({ card, episode, profile: owner, label }, show, { player }) {
+      started({ card, episode, profile: owner, label, order, isAnime: ofAnime }, show, { player }) {
         log("INFO", `Playing with ${player}`);
-        forProfile(owner, () => addWatched(card, episode));
+        forProfile(owner, ofAnime, () => addWatched(card, episode));
         markWatchedEpisode();
         // Say so when it is not the usual player
-        const backup = player !== enabledPlayers()[0] ? ` (${PLAYER_NAMES[player]})` : "";
+        const backup = player !== order[0] ? ` (${PLAYER_NAMES[player]})` : "";
         show(t("playing", { title: label }) + backup, "success");
       },
-      position({ card, episode, profile: owner }, show, { position, length }) {
-        forProfile(owner, () => saveProgress(card, episode, position, length));
-        if (owner === profile) refreshProgress(card.id);
+      position({ card, episode, profile: owner, isAnime: ofAnime }, show, { position, length }) {
+        forProfile(owner, ofAnime, () => saveProgress(card, episode, position, length));
+        if (owner === profile && ofAnime === isAnime) refreshProgress(card.id);
       },
       finished(video, show) {
-        const { card, episode, label } = video;
+        const { card, episode, label, isAnime: ofAnime } = video;
         log("INFO", `Finished: ${label}`);
         show(t("finished", { title: label }));
         if (!episode) return;
-        findNextEpisode(card, episode).catch((err) => {
+        findNextEpisode(video).catch((err) => {
           log("ERROR", `findNextEpisode failed: ${err && err.stack ? err.stack : err}`);
           return null;
         }).then((next) => {
           video.next = next;
-          log("INFO", `Next: ${next ? videoKey(next.card, next.episode) : "none"}`);
-          ipcRenderer.send("next", videoKey(card, episode), next ? videoLabel(next.card, next.episode) : "");
+          log("INFO", `Next: ${next ? videoKey(next.card, next.episode, ofAnime) : "none"}`);
+          ipcRenderer.send("next", videoKey(card, episode, ofAnime), next ? videoLabel(next.card, next.episode) : "");
         });
       },
       // In the same window, which keeps its size, its sound and its TV
-      next({ card: last, episode: lastEpisode, profile: owner, next }) {
+      next({ card: last, episode: lastEpisode, profile: owner, order, next, isAnime: ofAnime }) {
         const { card, episode } = next;
-        const lastKey = videoKey(last, lastEpisode);
-        const key = videoKey(card, episode);
+        const lastKey = videoKey(last, lastEpisode, ofAnime);
+        const key = videoKey(card, episode, ofAnime);
         if (videos.has(key)) {
           ipcRenderer.send("show-player", key);
           ipcRenderer.send("close-player", lastKey);
@@ -2867,22 +3132,22 @@
         }
         const label = videoLabel(card, episode);
         videos.delete(lastKey);
-        videos.set(key, { card, episode, profile: owner, label });
+        videos.set(key, { card, episode, profile: owner, label, order, isAnime: ofAnime });
         latest = key;
         let nextPosition = 0;
-        forProfile(owner, () => { nextPosition = readProgress(card.id, episode.number).position; });
+        forProfile(owner, ofAnime, () => { nextPosition = readProgress(card.id, episode.number).position; });
         log("INFO", `Going on to ${key}`);
         setStatus(t("launching", { title: label }), "success");
         ipcRenderer.send("play-next", lastKey, {
           key,
           title: label,
-          domain: siteDomain(),
+          domain: siteDomain(ofAnime),
           id: card.id,
           episode: episode.number,
           version: episode.version,
           from: startAt(nextPosition),
           isAlone: false, // this window is where the user wants it by now
-          isFavorite: isFavoriteOf(owner, card),
+          isFavorite: isFavoriteOf(owner, ofAnime, card),
         });
         // The episodes on screen follow to the next season
         const list = pickerEl.querySelector(".episodes");
@@ -2891,14 +3156,15 @@
       failed({ label }, show, { reason }) {
         show(t("playFailed", { title: label, reason: t(reason) }), "error");
       },
-      favorite({ card, profile: owner }) {
-        if (owner === profile) {
+      favorite({ card, profile: owner, isAnime: ofAnime }) {
+        if (owner === profile && ofAnime === isAnime) {
           toggleFavorite(card);
           return;
         }
         if (!shared.profiles.includes(owner)) return; // deleted since
-        const others = readCards(owner.settings.favorites).filter(({ id }) => id !== card.id);
-        owner.settings.favorites = isFavoriteOf(owner, card) ? others : [savedCard(card), ...others];
+        const theirs = ownOf(owner, ofAnime);
+        const others = readCards(theirs.favorites).filter(({ id }) => id !== card.id);
+        theirs.favorites = isFavoriteOf(owner, ofAnime, card) ? others : [savedCard(card), ...others];
         saveSettings();
         tellFavorites();
       },
@@ -2915,13 +3181,15 @@
       VIDEO_EVENTS[name](video, (msg, type) => { if (latest === key) setStatus(msg, type); }, details);
     });
 
-    function isFavoriteOf(owner, card) {
-      return readCards(owner.settings.favorites).some(({ id }) => id === card.id);
+    function isFavoriteOf(owner, ofAnime, card) {
+      return readCards(ownOf(owner, ofAnime).favorites).some(({ id }) => id === card.id);
     }
 
     // The stars of the videos follow the favorites
     function tellFavorites() {
-      for (const [key, { card, profile: owner }] of videos) ipcRenderer.send("favorite", key, isFavoriteOf(owner, card));
+      for (const [key, { card, profile: owner, isAnime: ofAnime }] of videos) {
+        ipcRenderer.send("favorite", key, isFavoriteOf(owner, ofAnime, card));
+      }
     }
 
     let searchTimer;
@@ -2970,7 +3238,7 @@
         button.textContent = `${t(kind)}${t("colon")}${t(isChosen ? `${kind}_${filter}` : "all")} ▾`;
         button.classList.toggle("active", isChosen);
       }
-      countryBtn.hidden = cat === SERIES_CATEGORY;
+      countryBtn.hidden = cat !== FILMS_CATEGORY;
       resetFilterBtn.hidden = !filter;
     }
 
@@ -3036,7 +3304,7 @@
       setStatus(t("searching", { query: q }));
       log("INFO", `doSearch(${q})`);
       try {
-        await domainReady;
+        await domainReady();
         if (load !== currentLoad) return;
         const url = siteUrl("/engine/ajax/search.php");
         log("INFO", `Fetching: ${url}`);
@@ -3057,17 +3325,10 @@
       }
     }
 
-    // Lists wait for this, so that they never load from an outdated domain
-    const domainReady = domainOverride
-      ? Promise.resolve()
-      : refreshDefaultDomain().catch((err) => {
-        log("ERROR", `Keeping ${defaultDomain}, domain refresh failed: ${err && err.stack ? err.stack : err}`);
-      });
-    log("INFO", `Domain override: ${domainOverride || "none"}`);
-
     // Initial load
-    log("INFO", "Initial load: films");
-    loadCategory("films");
+    showApp();
+    log("INFO", `Initial load: ${firstCategory().dataset.cat}`);
+    firstCategory().click();
     // Shown there, as loading messages would cover it in the status bar
     if (dataProblem) openSettings();
   </script>

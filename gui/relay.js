@@ -20,16 +20,36 @@ const PIECES_AHEAD = 40; // of the picture, and of the sound
 const PIECES_BEHIND = 2;
 const MAX_LOADED = 128 * 1024 * 1024; // bytes, for each video
 const LOADING_TOGETHER = 2;
+const SUBTITLES_AHEAD = 60; // seconds
+const SUBTITLES_BEHIND = 20;
 
 const attributes = (line) => Object.fromEntries(
   [...line.matchAll(/([A-Z0-9-]+)=(?:"([^"]*)"|([^,]*))/g)].map(([, name, quoted, plain]) => [name, quoted ?? plain]),
 );
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The pieces of a playlist: { uri, start, end }, in seconds
+function piecesOf(playlist) {
+  const pieces = [];
+  let [start, length] = [0, 0];
+  for (const line of playlist.split(/\r?\n/)) {
+    if (line.startsWith("#EXTINF:")) length = parseFloat(line.slice(8)) || 0;
+    if (!line || line.startsWith("#")) continue;
+    pieces.push({ uri: line, start, end: start + length });
+    start += length;
+  }
+  return pieces;
+}
+
+const cuesOf = (text) => text.replace(/\r\n?/g, "\n").replace(/^\uFEFF?WEBVTT[^\n]*\n(?:[^\n]+\n)*/, "");
 
 // The pieces of the video that were loaded, around the ones being played
 function createStore(referer) {
   const pieces = new Map(); // by address: { promise, size, controller }
   const places = new Map(); // by address: { list, index }
   let isClosed = false;
+  let now = 0; // where the last piece asked for starts, in seconds
 
   function drop(url) {
     pieces.get(url)?.controller.abort();
@@ -65,14 +85,17 @@ function createStore(referer) {
   }
 
   return {
-    addList(urls) {
-      const list = { urls, at: -1, loading: 0 };
-      urls.forEach((url, index) => places.set(url, { list, index }));
+    isClosed: () => isClosed,
+    now: () => now,
+    addList(added) {
+      const list = { urls: added.map(({ url }) => url), at: -1, loading: 0 };
+      added.forEach(({ url, start }, index) => places.set(url, { list, index, start }));
     },
     async get(url) {
       const place = places.get(url);
       if (!place) return download(url, referer);
-      const { list, index } = place;
+      const { list, index, start } = place;
+      now = start;
       list.at = index;
       list.urls.forEach((other, i) => {
         if (i < index - PIECES_BEHIND || i > index + PIECES_AHEAD) drop(other);
@@ -88,8 +111,10 @@ function createStore(referer) {
   };
 }
 
+const SUBTITLE_PIECES = 3; // loaded at once
+
 // `audio` is the sound to start with: "french" or "original"
-async function openVideo({ player, master, referer, signature, audio }, log) {
+async function openVideo({ player, master, referer, signature, audio, isAnime }, log) {
   const secret = randomBytes(16).toString("hex");
   const lines = (await read(master, referer)).split(/\r?\n/);
   // Only the best picture
@@ -144,19 +169,59 @@ async function openVideo({ player, master, referer, signature, audio }, log) {
   async function mediaList(url, origin) {
     const text = await once(url, async () => {
       const list = await read(url, referer);
-      store.addList(list.split(/\r?\n/).filter((line) => line && !line.startsWith("#")).map((uri) => sign(uri, url)));
+      store.addList(piecesOf(list).map(({ uri, start }) => ({ url: sign(uri, url), start })));
       return list;
     });
     return localize(text, url, origin);
   }
 
-  // The pieces of a subtitle track as one file
+  // The pieces of a subtitle track as one file, for a TV
   async function subtitleFile(index) {
     const list = sign(subtitles[index].URI, master);
-    const pieces = (await read(list, referer)).split(/\r?\n/).filter((line) => line && !line.startsWith("#"));
-    const texts = await Promise.all(pieces.map((uri) => read(sign(uri, list), referer)));
-    const cues = texts.map((text) => text.replace(/^\uFEFF?WEBVTT[^\n]*\n(?:[^\n]+\n)*/, ""));
-    return `WEBVTT\n\n${cues.join("\n\n")}`;
+    const pieces = piecesOf(await read(list, referer));
+    const texts = [];
+    // Luluvid refuses everything for a while when asked for too many at once
+    const next = pieces.entries();
+    await Promise.all(Array.from({ length: SUBTITLE_PIECES }, async () => {
+      for (const [i, { uri }] of next) texts[i] = await read(sign(uri, list), referer);
+    }));
+    return `WEBVTT\n\n${texts.map(cuesOf).join("\n\n")}`;
+  }
+
+  // For our window: a file that never ends, with the pieces around the place being
+  // played. All of them at once would make Luluvid refuse the video too.
+  let subtitlesSent = null; // the answer in progress: one track is shown at a time
+  async function sendSubtitles(index, res) {
+    subtitlesSent?.end();
+    subtitlesSent = res;
+    const list = sign(subtitles[index].URI, master);
+    const left = new Set(piecesOf(await once(list, () => read(list, referer))));
+    const sent = new Set(); // a cue can be in two pieces
+    res.writeHead(200, { "Content-Type": "text/vtt", ...ANY_PAGE });
+    res.write("WEBVTT\n\n");
+    while (left.size && !store.isClosed() && !res.destroyed && !res.writableEnded) {
+      const now = store.now();
+      const piece = [...left].find(({ start, end }) => end > now - SUBTITLES_BEHIND && start < now + SUBTITLES_AHEAD);
+      if (!piece) {
+        await pause(500);
+        continue;
+      }
+      try {
+        const url = sign(piece.uri, list);
+        const cues = cuesOf(await once(url, () => read(url, referer))).split(/\n{2,}/);
+        for (const cue of cues) {
+          if (!cue.trim() || sent.has(cue.trim()) || res.writableEnded) continue;
+          sent.add(cue.trim());
+          res.write(`${cue.trim()}\n\n`);
+        }
+        left.delete(piece);
+      } catch (err) {
+        log("ERROR", `${player}, subtitles: ${err.message}`);
+        if (err.isFinal) left.delete(piece);
+        else await pause(5000);
+      }
+    }
+    res.end();
   }
 
   async function answer(req, res) {
@@ -187,6 +252,7 @@ async function openVideo({ player, master, referer, signature, audio }, log) {
     try {
       const url = Buffer.from(name.split(".")[0], "base64url").toString();
       if (kind === "master") send(PLAYLIST, masterWith(parseInt(name, 10), origin));
+      else if (kind === "subtitles" && req.socket.localAddress === "127.0.0.1") await sendSubtitles(parseInt(name, 10), res);
       else if (kind === "subtitles") send("text/vtt", await once(name, () => subtitleFile(parseInt(name, 10))));
       else if (kind === "list") send(PLAYLIST, await mediaList(url, origin));
       else send("video/mp2t", await store.get(url));
@@ -220,11 +286,17 @@ async function openVideo({ player, master, referer, signature, audio }, log) {
   const first = chooseSound(sounds.map((track) => ({
     name: track.NAME || "", language: track.LANGUAGE || "", isDefault: track.DEFAULT === "YES",
   })), audio);
+  // The anime have them apart from the picture, off or with any language as the
+  // default. Those for only some lines are the last choice.
+  const french = subtitles.filter((track) => /^fr/i.test(track.LANGUAGE || ""));
+  const isForced = (track) => track.FORCED === "YES" || /forced/i.test(track.NAME || "");
+  const firstSubtitle = isAnime && audio === "original" ? french.find((track) => !isForced(track)) || french[0] : null;
   return {
     player,
     url: urls.sounds[0],
     sounds: sounds.map((track, i) => ({ name: track.NAME, url: urls.sounds[i], isFirst: i === first })),
     subtitles: subtitles.map((track, i) => ({ name: track.NAME, language: track.LANGUAGE, url: urls.subtitles[i] })),
+    firstSubtitle: subtitles.indexOf(firstSubtitle), // or -1 for none
     quality: best.RESOLUTION,
     // Let the TV at `device` read the video, and nothing else, at the address `ip`
     // of this computer. Resolves to the addresses to give it.

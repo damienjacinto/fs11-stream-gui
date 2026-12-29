@@ -154,8 +154,14 @@ private fun Seasons(seasons: List<Title>, current: Title, onSelect: (Title) -> U
     ) {
         items(seasons, key = { it.id }) { season ->
             val isCurrent = season.id == current.id
+            val isAlone = seasons.count { it.season == season.season } == 1
             Option(
-                season.season?.let { stringResource(R.string.season, it.toString()) } ?: displayName(season.name),
+                when (val number = season.season) {
+                    null -> displayName(season.name)
+                    // Several parts of it: "Season 4", "Season 4 - Final Part"
+                    else if !isAlone -> displayName(season.name.removePrefix(season.seriesName.orEmpty()).trimStart(' ', '-', '–', '/', ':'))
+                    else -> stringResource(R.string.season, number.toString())
+                },
                 isSelected = isCurrent,
                 onSelect = { onSelect(season) },
                 modifier = if (isCurrent) Modifier.focusRequester(selected) else Modifier,
