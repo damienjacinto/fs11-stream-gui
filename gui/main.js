@@ -193,8 +193,8 @@ ipcMain.handle("open", async (event, order) => {
       return null;
     }
     entry.video = video;
-    const { player, url, sounds, subtitles, quality } = video;
-    return { player, url, sounds, subtitles, quality };
+    const { player, url, sounds, subtitles, firstSubtitle, quality } = video;
+    return { player, url, sounds, subtitles, firstSubtitle, quality };
   } catch (err) {
     log("ERROR", `${entry.film.key}: ${err.message}`);
     return { error: err.reason || "serverDown" };

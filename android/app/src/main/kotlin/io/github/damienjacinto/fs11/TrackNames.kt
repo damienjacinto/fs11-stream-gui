@@ -15,10 +15,13 @@ import androidx.media3.exoplayer.upstream.ParsingLoadable
  * (Canadien)". They only do so for tracks without a language: with one, a video
  * with three kinds of French has "French" three times.
  *
- * As the player then cannot tell the languages, this also makes [audio] the default.
+ * As the player then cannot tell the languages, this also makes [audio] the
+ * default. The anime have the subtitles apart from the picture, off or with any
+ * language as the default: with [ownSubtitles], they are French for the original
+ * version, and off otherwise.
  */
 @UnstableApi
-class TrackNames(private val audio: Audio) : HlsPlaylistParserFactory {
+class TrackNames(private val audio: Audio, private val ownSubtitles: Boolean) : HlsPlaylistParserFactory {
     private val factory = DefaultHlsPlaylistParserFactory()
 
     override fun createPlaylistParser() = ParsingLoadable.Parser<HlsPlaylist> { uri, input ->
@@ -31,7 +34,7 @@ class TrackNames(private val audio: Audio) : HlsPlaylistParserFactory {
 
     private fun withNames(playlist: HlsMultivariantPlaylist) = with(playlist) {
         HlsMultivariantPlaylist(
-            baseUri, tags, variants, videos, withNames(withDefault(audios)), withNames(subtitles), closedCaptions,
+            baseUri, tags, variants, videos, withNames(withDefault(audios)), withNames(if (ownSubtitles) withFrench(subtitles) else subtitles), closedCaptions,
             muxedAudioFormat, muxedCaptionFormats, hasIndependentSegments, variableDefinitions,
             sessionKeyDrmInitData, contentSteeringInfo,
         )
@@ -43,11 +46,23 @@ class TrackNames(private val audio: Audio) : HlsPlaylistParserFactory {
         }
         // Each quality can have its own group, with the same names
         val chosen = chooseTrack(described, audio)?.let { described[it].name } ?: return tracks
-        return tracks.map {
-            val others = it.format.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()
-            val flags = if (it.name == chosen) others or C.SELECTION_FLAG_DEFAULT else others
-            Rendition(it.url, it.format.buildUpon().setSelectionFlags(flags).build(), it.groupId, it.name, it.stableRenditionId)
-        }
+        return tracks.map { it.asDefault(it.name == chosen) }
+    }
+
+    private fun withFrench(subtitles: List<Rendition>): List<Rendition> {
+        val all = subtitles.filter { it.format.language?.startsWith("fr") == true && audio == Audio.ORIGINAL }
+        val french = all.find { !it.isForced } ?: all.firstOrNull()
+        return subtitles.map { it.asDefault(it == french) }
+    }
+
+    /** Only for some of the lines. */
+    private val Rendition.isForced
+        get() = format.selectionFlags and C.SELECTION_FLAG_FORCED != 0 || name.contains("forced", ignoreCase = true)
+
+    private fun Rendition.asDefault(isDefault: Boolean): Rendition {
+        val others = format.selectionFlags and C.SELECTION_FLAG_DEFAULT.inv()
+        val flags = if (isDefault) others or C.SELECTION_FLAG_DEFAULT else others
+        return Rendition(url, format.buildUpon().setSelectionFlags(flags).build(), groupId, name, stableRenditionId)
     }
 
     private fun withNames(tracks: List<Rendition>): List<Rendition> =

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="switch_app">Passer de FS11 Stream à FS11 Anime, ou l\'inverse</string>
+    <string name="search_anime_hint">Rechercher un anime…</string>
     <string name="films">Films</string>
     <string name="series">Séries</string>
     <string name="sort_by">Trier par</string>
@@ -9,6 +11,19 @@
     <string name="a_to_z">A à Z</string>
     <string name="genre">Genre</string>
     <string name="genre_chosen">Genre : %1$s ▾</string>
+    <string name="genre_isekai">Isekai</string>
+    <string name="genre_magic">Magie</string>
+    <string name="genre_mecha">Mecha</string>
+    <string name="genre_music">Musique</string>
+    <string name="genre_mystery">Mystère</string>
+    <string name="genre_psychological">Psychologique</string>
+    <string name="genre_school">École</string>
+    <string name="genre_seinen">Seinen</string>
+    <string name="genre_shoujo">Shōjo</string>
+    <string name="genre_shounen">Shōnen</string>
+    <string name="genre_slice_of_life">Tranche de vie</string>
+    <string name="genre_sports">Sport</string>
+    <string name="genre_supernatural">Surnaturel</string>
     <string name="all">Tous</string>
     <string name="genre_action">Action</string>
     <string name="genre_adventure">Aventure</string>
@@ -59,7 +74,8 @@
 
     <string name="watching">Reprendre</string>
     <string name="watching_hint">Durée pendant laquelle un film ou une série reste dans cet onglet après son dernier lancement.</string>
-    <string name="not_watching">Rien pour le moment. Les films et séries que vous commencez à regarder apparaissent ici.</string>
+    <string name="watching_hint_anime">Durée pendant laquelle un anime reste dans cet onglet après son dernier lancement.</string>
+    <string name="not_watching">Rien pour le moment. Ce que vous commencez à regarder apparaît ici.</string>
     <plurals name="days">
         <item quantity="one">%d jour</item>
         <item quantity="many">%d jours</item>
@@ -70,7 +86,7 @@
     <string name="favorite">Favori</string>
     <string name="add_favorite">☆ Ajouter aux favoris</string>
     <string name="remove_favorite">★ Retirer des favoris</string>
-    <string name="no_favorites">Aucun favori. Pour ajouter un film ou une série, appuyez sur OK pendant la lecture, puis choisissez l\'étoile.</string>
+    <string name="no_favorites">Aucun favori. Pour ajouter un titre, appuyez sur OK pendant la lecture, puis choisissez l\'étoile.</string>
 
     <string name="settings">Paramètres</string>
     <string name="version">Version %1$s</string>
@@ -85,6 +101,7 @@
     <string name="audio_hint">Pour les films, si elle existe. Pour les séries, choisissez VF ou VOSTFR au-dessus des épisodes.</string>
     <string name="default_order">Ordre par défaut</string>
     <string name="info">Infos des films et séries</string>
+    <string name="info_anime">Infos des animes</string>
     <string name="info_hint">Affiche 5 titres par ligne, et à droite les détails de celui choisi.</string>
     <string name="info_error">Impossible de charger les détails.</string>
     <string name="minimum_age">%1$s+</string>
@@ -99,8 +116,8 @@
     <string name="checking">Vérification…</string>
     <string name="address_hint">Autre adresse (vide : automatique)</string>
     <string name="address_chosen">%1$s, choisie par vous</string>
-    <string name="address_announced">%1$s, trouvée sur fstream.info</string>
-    <string name="address_outdated">%1$s, la dernière connue : fstream.info n\'en a pas donné</string>
+    <string name="address_announced">%1$s, trouvée sur %2$s</string>
+    <string name="address_outdated">%1$s, la dernière connue : %2$s n\'en a pas donné</string>
     <string name="invalid_address">Cette adresse n\'est pas valide. Exemple : fs11.site</string>
     <string name="reset_favorites">Réinitialiser les favoris</string>
     <string name="remove_all">Tout retirer</string>

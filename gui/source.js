@@ -76,27 +76,30 @@ function unpack(code, base, words) {
   });
 }
 
+function findPacked(html, embed) {
+  for (const [, code, base, words] of html.matchAll(/}\('(.*?)',(\d+),\d+,'(.*?)'\.split\('\|'\)/gs)) {
+    const found = /file:\s*"(https?:\/\/[^"]+?\.m3u8[^"]*)"/.exec(unpack(code, Number(base), words.split("|")));
+    if (found) return { master: found[1], referer: embed, signature: [] };
+  }
+  return null;
+}
+
 // From the page of each player: { master, referer, signature }, or null
 const FINDERS = {
   vidzy(html, embed, site) {
     const found = /\bSRC\s*=\s*"(https?:[^"]+?master\.m3u8[^"]*)"/i.exec(html);
-    if (!found) return null;
+    if (!found) return findPacked(html, embed); // the anime site has a few of Luluvid's here
     const master = found[1].replaceAll("\\/", "/");
     // Every address of the video needs the signature of the first one
     const signature = [...new URL(master).searchParams].filter(([key]) => key === "s" || key === "e");
     return { master, referer: site, signature };
   },
-  uqload(html, embed) {
-    for (const [, code, base, words] of html.matchAll(/}\('(.*?)',(\d+),\d+,'(.*?)'\.split\('\|'\)/gs)) {
-      const found = /file:\s*"(https?:\/\/[^"]+?\.m3u8[^"]*)"/.exec(unpack(code, Number(base), words.split("|")));
-      if (found) return { master: found[1], referer: embed, signature: [] };
-    }
-    return null;
-  },
+  uqload: findPacked,
+  luluvid: findPacked,
 };
 
 // The pages of the players that have it: { vidzy: address, … }
-async function findEmbeds({ domain, id, episode, version, audio }) {
+async function findEmbeds({ domain, isAnime, id, episode, version, audio }) {
   const site = `https://${domain}/`;
   const parse = (text) => {
     try {
@@ -106,7 +109,7 @@ async function findEmbeds({ domain, id, episode, version, audio }) {
     }
   };
   if (episode) {
-    const versions = parse(await read(`${site}ep-data.php?id=${id}`, site));
+    const versions = parse(await read(`${site}${isAnime ? "engine/ajax/manga_episodes_api.php" : "ep-data.php"}?id=${id}`, site));
     const embeds = versions[version] && versions[version][episode];
     if (!embeds) throw new VideoError("episodeUnavailable", `No episode ${episode} in ${version}`);
     return embeds;
@@ -138,7 +141,7 @@ async function findVideo(film, open, log) {
       try {
         const video = FINDERS[player](await read(embeds[player], site, attempts), embeds[player], site);
         if (!video) throw Object.assign(new VideoError("noSource", "no video address in its page"), { isFinal: true });
-        return await open({ player, audio, ...video });
+        return await open({ player, audio, isAnime: film.isAnime, ...video });
       } catch (err) {
         log("ERROR", `${player}: ${err.message}`);
         failure = err;

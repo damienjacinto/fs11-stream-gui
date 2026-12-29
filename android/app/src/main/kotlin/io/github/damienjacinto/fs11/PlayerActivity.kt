@@ -256,9 +256,11 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun play(stream: Stream) {
-        val http = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("Referer" to stream.referer))
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent(WebHttp.USER_AGENT)
+            .setDefaultRequestProperties(mapOf("Referer" to stream.referer))
         val media = HlsMediaSource.Factory(ResolvingDataSource.Factory(http, SignedUrls(stream.url)))
-            .setPlaylistParserFactory(TrackNames(audio))
+            .setPlaylistParserFactory(TrackNames(audio, ownSubtitles = isAnime))
             .createMediaSource(MediaItem.fromUri(stream.url))
         val movie = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
         val player = ExoPlayer.Builder(this)

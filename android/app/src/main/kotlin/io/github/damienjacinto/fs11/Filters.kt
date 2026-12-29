@@ -31,11 +31,11 @@ import java.text.Collator
 
 /** The genre and the country of a list. Choosing one replaces the other; a last button removes it. */
 @Composable
-internal fun Filters(category: Category, filter: Filter?, onSelect: (Filter?) -> Unit) {
+internal fun Filters(genres: List<Genre>, withCountries: Boolean, filter: Filter?, onSelect: (Filter?) -> Unit) {
     val first = remember { FocusRequester() }
-    val genres = Genre.entries.filter { it.slug(category) != null }.associateWith { stringResource(it.label) }
-    FilterButton(R.string.genre, R.string.genre_chosen, genres, filter as? Genre, onSelect, Modifier.focusRequester(first))
-    if (!category.isSeries) {
+    val labels = genres.associateWith { stringResource(it.label) }
+    FilterButton(R.string.genre, R.string.genre_chosen, labels, filter as? Genre, onSelect, Modifier.focusRequester(first))
+    if (withCountries) {
         val countries = Country.entries.associateWith { stringResource(it.label) }
         FilterButton(R.string.country, R.string.country_chosen, countries, filter as? Country, onSelect)
     }
@@ -133,15 +133,28 @@ private val Genre.label
         Genre.FANTASY -> R.string.genre_fantasy
         Genre.HISTORICAL -> R.string.genre_historical
         Genre.HORROR -> R.string.genre_horror
+        Genre.ISEKAI -> R.string.genre_isekai
         Genre.K_DRAMA -> R.string.genre_k_drama
         Genre.LEGAL -> R.string.genre_legal
         Genre.LIVE_SHOWS -> R.string.genre_live_shows
+        Genre.MAGIC -> R.string.genre_magic
         Genre.MARTIAL_ARTS -> R.string.genre_martial_arts
+        Genre.MECHA -> R.string.genre_mecha
         Genre.MEDICAL -> R.string.genre_medical
+        Genre.MUSIC -> R.string.genre_music
+        Genre.MYSTERY -> R.string.genre_mystery
+        Genre.PSYCHOLOGICAL -> R.string.genre_psychological
         Genre.REALITY_TV -> R.string.genre_reality_tv
         Genre.ROMANCE -> R.string.genre_romance
+        Genre.SCHOOL -> R.string.genre_school
         Genre.SCIENCE_FICTION -> R.string.genre_science_fiction
+        Genre.SEINEN -> R.string.genre_seinen
+        Genre.SHOUJO -> R.string.genre_shoujo
+        Genre.SHOUNEN -> R.string.genre_shounen
+        Genre.SLICE_OF_LIFE -> R.string.genre_slice_of_life
+        Genre.SPORTS -> R.string.genre_sports
         Genre.SPY -> R.string.genre_spy
+        Genre.SUPERNATURAL -> R.string.genre_supernatural
         Genre.THRILLER -> R.string.genre_thriller
         Genre.WAR -> R.string.genre_war
         Genre.WESTERN -> R.string.genre_western

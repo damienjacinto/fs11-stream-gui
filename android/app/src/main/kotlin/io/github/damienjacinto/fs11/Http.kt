@@ -9,32 +9,51 @@ import java.net.URLEncoder
 fun interface Http {
     /** With a [form], it is sent as a POST request. */
     fun request(url: String, referer: String, form: Map<String, String>?): String
+
+    /** The address that [url] redirects to. */
+    fun follow(url: String): String = url
 }
 
 fun Http.get(url: String, referer: String) = request(url, referer, null)
 
 object WebHttp : Http {
     private const val TIMEOUT = 10_000 // ms
-    private const val USER_AGENT =
+
+    /** Luluvid only gives a video to the browser that asked for its page. */
+    const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-    override fun request(url: String, referer: String, form: Map<String, String>?): String {
+    override fun request(url: String, referer: String, form: Map<String, String>?): String = connect(url) { connection ->
+        connection.setRequestProperty("Referer", referer)
+        if (form != null) {
+            val body = form.entries.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
+            connection.doOutput = true // makes it a POST
+            connection.outputStream.use { it.write(body.toByteArray()) }
+        }
+        checkAnswer(connection)
+        connection.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    override fun follow(url: String): String = connect(url) { connection ->
+        connection.requestMethod = "HEAD"
+        checkAnswer(connection)
+        connection.url.toString()
+    }
+
+    private fun <T> connect(url: String, use: (HttpURLConnection) -> T): T {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = TIMEOUT
             connection.readTimeout = TIMEOUT
             connection.setRequestProperty("User-Agent", USER_AGENT)
-            connection.setRequestProperty("Referer", referer)
-            if (form != null) {
-                val body = form.entries.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
-                connection.doOutput = true // makes it a POST
-                connection.outputStream.use { it.write(body.toByteArray()) }
-            }
-            val code = connection.responseCode
-            if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code for ${connection.url.host}")
-            return connection.inputStream.bufferedReader().use { it.readText() }
+            return use(connection)
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun checkAnswer(connection: HttpURLConnection) {
+        val code = connection.responseCode
+        if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code for ${connection.url.host}")
     }
 }

@@ -4,7 +4,7 @@ package io.github.damienjacinto.fs11
 data class Stream(val url: String, val referer: String)
 
 /**
- * The site's players that can be played, in the order to try them. The others
+ * The players of the sites that can be played, in the order to try them. The others
  * are protected against bots or hide the address of the video.
  */
 enum class Provider(val id: String, val label: String) {
@@ -13,21 +13,33 @@ enum class Provider(val id: String, val label: String) {
         private val source = Regex("""\bSRC\s*=\s*"(https?:[^"]+?master\.m3u8[^"]*)"""", RegexOption.IGNORE_CASE)
 
         override fun findPlaylist(page: String) = source.find(page)?.groupValues?.get(1)?.replace("\\/", "/")
+            ?: findPacked(page) // the anime site has a few of Luluvid's here
     },
 
     UQLOAD("uqload", "Uqload") {
-        // A script packed as }('code',base,count,'words'.split('|')
-        private val packed = Regex("""\}\('(.*?)',(\d+),\d+,'(.*?)'\.split\('\|'\)""", RegexOption.DOT_MATCHES_ALL)
-        private val source = Regex("""file:\s*"(https?://[^"]+?\.m3u8[^"]*)"""")
+        override fun findPlaylist(page: String) = findPacked(page)
+    },
 
-        override fun findPlaylist(page: String) = packed.findAll(page).firstNotNullOfOrNull { match ->
-            val (code, base, words) = match.destructured
-            source.find(unpack(code, base.toInt(), words.split("|")))?.groupValues?.get(1)
-        }
+    LULUVID("luluvid", "Luluvid") {
+        override fun findPlaylist(page: String) = findPacked(page)
     };
 
     /** The address of the HLS playlist in the player's embed page, or null. */
     abstract fun findPlaylist(page: String): String?
+
+    companion object {
+        /** Those of the site of each side of the app. */
+        fun of(isAnime: Boolean): List<Provider> = listOf(VIDZY, if (isAnime) LULUVID else UQLOAD)
+    }
+}
+
+// A script packed as }('code',base,count,'words'.split('|')
+private val PACKED = Regex("""\}\('(.*?)',(\d+),\d+,'(.*?)'\.split\('\|'\)""", RegexOption.DOT_MATCHES_ALL)
+private val PACKED_SOURCE = Regex("""file:\s*"(https?://[^"]+?\.m3u8[^"]*)"""")
+
+private fun findPacked(page: String): String? = PACKED.findAll(page).firstNotNullOfOrNull { match ->
+    val (code, base, words) = match.destructured
+    PACKED_SOURCE.find(unpack(code, base.toInt(), words.split("|")))?.groupValues?.get(1)
 }
 
 private const val DIGITS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"

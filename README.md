@@ -1,7 +1,13 @@
 # fs11-stream-gui
 
-Watch movies and TV series from [fs11.site](https://fs11.site) (French Stream) on a computer or on
-Android TV. Both apps have their own player: nothing else needs to be installed.
+Watch movies and TV series from [fs11.site](https://fs11.site) (French Stream), and anime from
+[french-manga.net](https://french-manga.net), on a computer or on Android TV. Both apps have their own
+player: nothing else needs to be installed.
+
+Each app has two sides, **FS11 Stream** for the films and series and **FS11 Anime**, with colors of
+their own. Click the name of the app, at the top left, to go to the other side; it opens on the last one
+used. The profiles are the same, but each side has its own favorites, *Watching* list, positions to
+resume, and display and playback settings.
 
 Download them from the [latest release](https://github.com/damienjacinto/fs11-stream-gui/releases/latest).
 
@@ -16,7 +22,9 @@ npm start
 
 - **Categories**: Films, Séries, sorted by newest, top rated, most watched or name, and
   filtered by genre, or by country for the films. *Settings* has the order to start with
-- **Search**: type to search fs11.site
+- **Anime**: one list, sorted the same ways and filtered by genre. A click opens the seasons, the versions
+  (VF/VOSTFR) and the episodes. VOSTFR starts with the French subtitles, when they are apart from the picture
+- **Search**: type to search the site of the side on screen
 - **Film and series info**: an option of *Settings* that shows 5 titles per row, and details of the
   selected one on the right
 - **Click a film**, or a series and then a season, a version (VF/VOSTFR) and an episode: it plays in
@@ -38,16 +46,17 @@ npm start
   F11 or Alt+Enter switches it on or off, Escape leaves it
 - **Settings**: the language (English by default, or French) and the site's domain. By default it is the one announced on
   [fstream.info](https://fstream.info/), read at each start. *Refresh* reads it again, and
-  entering another domain replaces it (it is then no longer read at start)
+  entering another domain replaces it (it is then no longer read at start). The anime side does the same
+  with the domain that [french-manga.net](https://french-manga.net) leads to
 - **Profiles**: the round button at the top right switches to another profile or adds one, and
   *Settings* changes the name or the icon of the current one, or deletes it. The 20 icons are
   drawn by `scripts/profile-icons.js`. Each has its own settings, favorites, *Watching* list and positions to resume.
-  Only the site's domain and the data folder are shared
+  Only the domains of the sites and the data folder are shared
 - **Audio**: films play in French, or in their original version if chosen in *Settings*, when they
   have it. Series follow the version chosen above the episodes
-- **Players**: videos play from Vidzy, then from Uqload if that fails. The *Playback* section of the
-  settings changes the order or turns one off, can keep the video windows above all the others, and can
-  minimize the app while a video plays
+- **Players**: videos play from Vidzy, then from Uqload, or Luluvid for the anime, if that fails. The *Playback*
+  section of the settings changes the order or turns one off. The *Player* section, common to both sides, can
+  keep the video windows above all the others, and minimize the app while a video plays
 - **Next episode**: at the end of an episode, a message offers the next one, or the first of the next
   season, and plays it after 10 seconds unless cancelled. The Android TV app does the same
 - **Files**: settings, logs and the browser's own files are all in one `fs11-data` folder next to
@@ -59,13 +68,13 @@ npm start
 - **Slow servers**: videos are loaded several minutes ahead. If a server does not answer, the app
   asks again, tries the other player, then says what went wrong
 
-Videos play from **Vidzy** or **Uqload**. The other players of the site (dood/voe/filmoon) are protected
-against bots or hide the address of the video.
+Videos play from **Vidzy** or **Uqload**, and the anime from **Vidzy** or **Luluvid**. The other players
+(dood/voe/filmoon, and vidara for a few anime) are protected against bots or hide the address of the video.
 
 ### How it works
 
-`film_api.php?id=<ID>` on the site gives the pages of the players (`ep-data.php` for the episodes), and
-these contain the address of the video, an HLS playlist. `gui/relay.js` hands it to the player from a
+`film_api.php?id=<ID>` on the site gives the pages of the players (`ep-data.php` for the episodes,
+`manga_episodes_api.php` on the anime site), and these contain the address of the video, an HLS playlist. `gui/relay.js` hands it to the player from a
 local address: it adds what the servers ask for (a signature on every address for Vidzy, a `Referer`
 for Uqload), chooses the best picture and the sound, and loads ahead.
 
@@ -85,7 +94,8 @@ for Uqload), chooses the best picture and the sound, and loads ahead.
 
 `android/` holds a native app for Android TV and Google TV (Android 8 or newer). It finds the
 videos itself and plays them with Media3. It has
-the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload if that fails.
+the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload, or Luluvid for the
+anime, if that fails. It has the same two sides: choose the name of the app, at the top left, to go to the other one.
 
 The films and series can be sorted by newest, top rated, most watched or name, with the row above the
 posters, and filtered by genre, or by country for the films.
@@ -98,7 +108,7 @@ how much of a film or an episode was played, and ✓ those played to the end.
 series opens at the season and episode played last.
 
 The round button at the top right switches to another profile or adds one. Each has its own settings, favorites, *Watching* list and positions to
-resume; only the site address is shared.
+resume; only the addresses of the sites are shared.
 
 The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the audio of the films, the
 default order, an option to show details of the selected title, the player to try first, the automatic backup, the site address and a reset of the favorites. Favorites

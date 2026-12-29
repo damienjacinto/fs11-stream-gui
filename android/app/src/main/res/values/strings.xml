@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">FS11 Stream</string>
+    <string name="brand" translatable="false">FS11</string>
+    <string name="side_stream" translatable="false">Stream</string>
+    <string name="side_anime" translatable="false">Anime</string>
+    <string name="anime_name" translatable="false">FS11 Anime</string>
+    <string name="switch_app">Switch between FS11 Stream and FS11 Anime</string>
+    <string name="search_anime_hint">Search for an anime…</string>
     <string name="films">Films</string>
     <string name="series">Series</string>
     <string name="sort_by">Sort by</string>
@@ -10,6 +16,19 @@
     <string name="a_to_z">A to Z</string>
     <string name="genre">Genre</string>
     <string name="genre_chosen">Genre: %1$s ▾</string>
+    <string name="genre_isekai">Isekai</string>
+    <string name="genre_magic">Magic</string>
+    <string name="genre_mecha">Mecha</string>
+    <string name="genre_music">Music</string>
+    <string name="genre_mystery">Mystery</string>
+    <string name="genre_psychological">Psychological</string>
+    <string name="genre_school">School</string>
+    <string name="genre_seinen">Seinen</string>
+    <string name="genre_shoujo">Shōjo</string>
+    <string name="genre_shounen">Shōnen</string>
+    <string name="genre_slice_of_life">Slice of life</string>
+    <string name="genre_sports">Sports</string>
+    <string name="genre_supernatural">Supernatural</string>
     <string name="all">All</string>
     <string name="genre_action">Action</string>
     <string name="genre_adventure">Adventure</string>
@@ -60,7 +79,8 @@
 
     <string name="watching">Watching</string>
     <string name="watching_hint">How long a film or a series stays in this tab after you last started it.</string>
-    <string name="not_watching">Nothing here yet. The films and series that you start to watch appear here.</string>
+    <string name="watching_hint_anime">How long an anime stays in this tab after you last started it.</string>
+    <string name="not_watching">Nothing here yet. What you start to watch appears here.</string>
     <plurals name="days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -70,7 +90,7 @@
     <string name="favorite">Favorite</string>
     <string name="add_favorite">☆ Add to favorites</string>
     <string name="remove_favorite">★ Remove favorite</string>
-    <string name="no_favorites">No favorites yet. To add a film or a series, press OK while it plays, then choose the star.</string>
+    <string name="no_favorites">No favorites yet. To add a title, press OK while it plays, then choose the star.</string>
 
     <string name="settings">Settings</string>
     <string name="version">Version %1$s</string>
@@ -85,6 +105,7 @@
     <string name="audio_hint">For films, when they have it. For series, choose VF or VOSTFR above the episodes.</string>
     <string name="default_order">Default order</string>
     <string name="info">Film and series info</string>
+    <string name="info_anime">Anime info</string>
     <string name="info_hint">Shows 5 titles per row, and details of the selected one on the right.</string>
     <string name="info_error">The details could not be loaded.</string>
     <string name="minimum_age">%1$s+</string>
@@ -99,8 +120,8 @@
     <string name="checking">Checking…</string>
     <string name="address_hint">Another address (empty: automatic)</string>
     <string name="address_chosen">%1$s, chosen by you</string>
-    <string name="address_announced">%1$s, found on fstream.info</string>
-    <string name="address_outdated">%1$s, the last one known: fstream.info did not give one</string>
+    <string name="address_announced">%1$s, found on %2$s</string>
+    <string name="address_outdated">%1$s, the last one known: %2$s did not give one</string>
     <string name="invalid_address">This address is not valid. Example: fs11.site</string>
     <string name="reset_favorites">Reset favorites</string>
     <string name="remove_all">Remove all</string>

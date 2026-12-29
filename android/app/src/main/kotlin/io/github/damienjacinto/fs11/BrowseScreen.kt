@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -55,19 +59,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Tab
 import androidx.tv.material3.TabRow
@@ -80,6 +89,7 @@ private const val ROWS = 2 // of titles on screen
 private const val COLUMNS_WITH_INFO = 5
 private val GAP = 16.dp // between titles
 private val NAME_PADDING = 8.dp
+private val APP_PADDING = 7.dp // around the name of the app
 
 /** Scrolls by just enough to show the whole title selected, so that only full rows are on screen. */
 private class FullRows(private val margin: Float) : BringIntoViewSpec {
@@ -90,38 +100,52 @@ private class FullRows(private val margin: Float) : BringIntoViewSpec {
     }
 }
 
-private enum class Section(@param:StringRes val label: Int, val category: Category?) {
+private enum class Section(@param:StringRes val label: Int, val category: Category? = null) {
     FILMS(R.string.films, Category.FILMS),
     SERIES(R.string.series, Category.SERIES),
-    SEARCH(R.string.search, null),
-    WATCHING(R.string.watching, null),
-    FAVORITES(R.string.favorites, null),
-    SETTINGS(R.string.settings, null),
+    ANIME(R.string.side_anime, Category.ANIME),
+    SEARCH(R.string.search),
+    WATCHING(R.string.watching),
+    FAVORITES(R.string.favorites),
+    SETTINGS(R.string.settings),
+    ;
+
+    companion object {
+        /** Those of one side of the app. */
+        fun of(isAnime: Boolean) = entries.filter { it.category == null || it.category.isAnime == isAnime }
+    }
 }
+
+/** What has the focus when the tabs appear. */
+private enum class Start { TAB, PROFILE, APP }
 
 /** The lists of the site, the search, the titles being watched, the favorites and the settings as tabs. */
 @Composable
 fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) {
     val app = LocalContext.current.applicationContext as Fs11App
     var choosingProfile by rememberSaveable { mutableStateOf(false) }
-    var focusProfile by remember { mutableStateOf(false) } // rather than the tabs
-    // Each profile starts at the first tab, at the top of the lists
-    key(app.profiles.current.id) {
-        var section by rememberSaveable { mutableStateOf(Section.FILMS) }
+    var start by remember { mutableStateOf(Start.TAB) }
+    // Each profile starts at the first tab, at the top of the lists, and so does each side of the app
+    key(app.profiles.current.id, app.isAnime) {
+        var section by rememberSaveable { mutableStateOf(Section.of(app.isAnime).first()) }
         val scroll = remember { Section.entries.associateWith { LazyGridState() } }
         if (!choosingProfile) {
             Sections(
-                section, { section = it }, scroll, model, onOpen, focusProfile,
+                section, { section = it }, scroll, model, onOpen, start,
+                onSwitch = {
+                    start = Start.APP // to be able to come back at once
+                    app.switchSide()
+                    model.showSide()
+                },
                 onProfiles = {
                     choosingProfile = true
-                    focusProfile = true
+                    start = Start.PROFILE
                 },
                 onProfileDeleted = {
-                    val order = app.settings.defaultOrder
                     app.deleteProfile()
-                    model.startOver(order)
+                    model.startOver()
                     choosingProfile = true
-                    focusProfile = true
+                    start = Start.PROFILE
                 },
             )
         }
@@ -131,10 +155,9 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
         ProfilesScreen(
             onChosen = { change ->
                 if (change != null) {
-                    val order = app.settings.defaultOrder
                     change(app)
-                    model.startOver(order)
-                    focusProfile = false
+                    model.startOver()
+                    start = Start.TAB
                 }
                 choosingProfile = false
             },
@@ -149,15 +172,25 @@ private fun Sections(
     scroll: Map<Section, LazyGridState>,
     model: BrowseViewModel,
     onOpen: (Title) -> Unit,
-    focusProfile: Boolean,
+    start: Start,
+    onSwitch: () -> Unit,
     onProfiles: () -> Unit,
     onProfileDeleted: () -> Unit,
 ) {
+    val isAnime = LocalContext.current.isAnime
+    val sections = remember { Section.of(isAnime) }
     val tabs = remember { Section.entries.associateWith { FocusRequester() } }
     val profile = remember { FocusRequester() }
+    val app = remember { FocusRequester() }
     var inGrid by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { (if (focusProfile) profile else tabs.getValue(section)).requestFocus() }
+    LaunchedEffect(Unit) {
+        when (start) {
+            Start.TAB -> tabs.getValue(section)
+            Start.PROFILE -> profile
+            Start.APP -> app
+        }.requestFocus()
+    }
     // Back goes up to the tabs first, then leaves the app
     BackHandler(enabled = inGrid) { tabs.getValue(section).requestFocus() }
 
@@ -166,23 +199,18 @@ private fun Sections(
             Modifier
                 .fillMaxWidth()
                 .padding(start = EDGE_X, end = EDGE_X, top = EDGE_Y, bottom = 8.dp)
-                // From below, always to the tab and not to the profile
+                // From below, always to the tab: not to the profile, nor to the name of the app
                 .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Up) tabs.getValue(section).requestFocus() } }
                 .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(32.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.app_name),
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleLarge,
-            )
+            AppButton(isAnime, onSwitch, Modifier.focusRequester(app))
             TabRow(
-                selectedTabIndex = section.ordinal,
+                selectedTabIndex = sections.indexOf(section),
                 modifier = Modifier.focusRestorer(tabs.getValue(section)),
             ) {
-                for (entry in Section.entries) {
+                for (entry in sections) {
                     Tab(
                         selected = entry == section,
                         onFocus = { onSection(entry) },
@@ -207,7 +235,7 @@ private fun Sections(
                     Section.SEARCH -> {
                         TextInput(
                             text = model.query,
-                            hint = stringResource(R.string.search_hint),
+                            hint = stringResource(if (isAnime) R.string.search_anime_hint else R.string.search_hint),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             onDone = model::search,
                             modifier = Modifier.padding(horizontal = EDGE_X, vertical = 8.dp),
@@ -224,7 +252,7 @@ private fun Sections(
                         onProfileDeleted = onProfileDeleted,
                         onDefaultOrder = {
                             model.sortByDefault(it)
-                            for (section in Section.entries) if (section.category != null) scroll.getValue(section).requestScrollToItem(0)
+                            for (list in sections) if (list.category != null) scroll.getValue(list).requestScrollToItem(0)
                         },
                     )
                     else -> {
@@ -238,7 +266,8 @@ private fun Sections(
                             },
                         ) {
                             Filters(
-                                category,
+                                Genre.entries.filter { it.slug(category) != null },
+                                withCountries = category == Category.FILMS,
                                 model.filter(category),
                                 onSelect = {
                                     model.filter(category, it)
@@ -255,6 +284,59 @@ private fun Sections(
         }
     }
 }
+
+/**
+ * The name of this side of the app over that of the other one, to go there. It
+ * takes the room of the name on one line, the same on both sides, so that the
+ * tabs stay in place.
+ */
+@Composable
+private fun AppButton(isAnime: Boolean, onClick: () -> Unit, modifier: Modifier) = Box(contentAlignment = Alignment.CenterStart) {
+    Text(
+        stringResource(R.string.app_name),
+        Modifier.alpha(0f).clearAndSetSemantics {},
+        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.titleLarge,
+    )
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    val stream = stringResource(R.string.side_stream)
+    val anime = stringResource(R.string.side_anime)
+    Card(
+        onClick = onClick,
+        // The text stays aligned with the lists
+        modifier = Modifier.matchParentSize().wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = -APP_PADDING).then(modifier),
+        shape = CardDefaults.shape(shape),
+        colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = colors.surfaceVariant),
+        border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, colors.border), shape = shape)),
+        scale = CardDefaults.scale(focusedScale = 1f),
+    ) {
+        Row(
+            Modifier.padding(horizontal = APP_PADDING, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NamePart(stringResource(R.string.brand), 31.sp, colors.primary)
+            Column {
+                NamePart(if (isAnime) anime else stream, 19.sp, colors.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.switch_app), stringResource(R.string.switch_app), Modifier.size(12.dp), tint = colors.tertiary)
+                    NamePart(if (isAnime) stream else anime, 12.5.sp, colors.tertiary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NamePart(text: String, size: TextUnit, color: Color) = Text(
+    text,
+    color = color,
+    fontSize = size,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = 0.sp,
+    lineHeight = size * 1.15f,
+)
 
 @Composable
 private fun SortRow(order: Order, onSelect: (Order) -> Unit, filter: @Composable () -> Unit) {

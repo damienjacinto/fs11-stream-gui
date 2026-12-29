@@ -11,7 +11,7 @@ const WORKED = 30000; // ms, long enough to trust a player again after an error
 const SAVE_EVERY = 10; // seconds
 const NEXT_AFTER = 10; // seconds to cancel the next episode
 const NEXT_TIMEOUT = 15000; // ms to find it
-const NAMES = { vidzy: "Vidzy", uqload: "Uqload" };
+const NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid" };
 
 let film; // { title, language, order, from, isTv, isFavorite … }
 let source = null; // the video being played, and its player
@@ -23,6 +23,7 @@ let startedAt = 0; // when this source showed its first one, or 0
 let startTimer;
 let sound = 0;
 let subtitle = -1;
+let hasChosenSubtitle = false; // whether the user did
 let length = 0; // of the video, in seconds
 // The TV that plays the video instead of this window, or null:
 // { id, name, isPaused, isPlaying, at, volume, isMuted, hasPlayed, isRetry }
@@ -459,27 +460,60 @@ function fill(select, names, chosen) {
   select.hidden = names.length < 2;
 }
 
+// Filled from here: with a <track>, the video would wait for all of its lines,
+// and they only come as it plays.
+const lines = video.addTextTrack("subtitles");
+let loadingLines = null; // to stop it
+
 function showSubtitle() {
-  [...video.textTracks].forEach((track, i) => { track.mode = i === subtitle ? "showing" : "disabled"; });
+  loadingLines?.abort();
+  loadingLines = null;
+  lines.mode = "showing"; // or it does not tell its lines
+  for (const line of [...lines.cues]) lines.removeCue(line);
+  if (subtitle < 0) return;
+  loadingLines = new AbortController();
+  loadLines(source.subtitles[subtitle].url, loadingLines.signal).catch(() => {}); // stopped
+}
+
+async function loadLines(url, signal) {
+  const { body } = await fetch(url, { signal });
+  let text = "";
+  for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
+    const blocks = (text + chunk).split("\n\n");
+    text = blocks.pop(); // not complete yet
+    if (signal.aborted) return;
+    for (const block of blocks) addLine(block);
+  }
+}
+
+function addLine(block) {
+  const [, start, end, settings, text] = /^([\d:.]+)[ \t]+-->[ \t]+([\d:.]+)(.*)\n([^]+)/m.exec(block) || [];
+  if (!text) return;
+  const seconds = (time) => time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+  const line = new VTTCue(seconds(start), seconds(end), text);
+  for (const [, name, value] of settings.matchAll(/(line|position|size|align):(\S+)/g)) {
+    const [place] = value.split(",");
+    try {
+      if (name === "line") line.snapToLines = !place.endsWith("%");
+      line[name] = name === "align" ? place : parseFloat(place);
+    } catch {
+      // not a place that the browser knows
+    }
+  }
+  lines.addCue(line);
 }
 
 // What this source has. The choices made with the one before are kept if it has them too.
 function showSource() {
-  const { player, quality, sounds, subtitles } = source;
+  const { player, quality, sounds, subtitles, firstSubtitle } = source;
   const chosen = (select) => select.selectedOptions[0] && select.selectedOptions[0].text;
   const [soundName, subtitleName] = [chosen($("sound")), chosen($("subtitles"))];
   const [soundNames, subtitleNames] = [numbered(sounds), numbered(subtitles)];
   const first = Math.max(0, sounds.findIndex(({ isFirst }) => isFirst));
   sound = soundNames.includes(soundName) ? soundNames.indexOf(soundName) : first;
-  subtitle = subtitleNames.indexOf(subtitleName);
+  subtitle = hasChosenSubtitle ? subtitleNames.indexOf(subtitleName) : firstSubtitle;
   fill($("sound"), soundNames.map((name, i) => [i, name]), sound);
   fill($("subtitles"), [[-1, t("noSubtitles")], ...subtitleNames.map((name, i) => [i, name])], subtitle);
-  for (const track of video.querySelectorAll("track")) track.remove();
-  subtitles.forEach(({ language, url }, i) => {
-    const track = document.createElement("track");
-    Object.assign(track, { kind: "subtitles", label: subtitleNames[i], srclang: language || "", src: url });
-    video.append(track);
-  });
   showSubtitle();
   $("details").textContent = [NAMES[player], quality].filter(Boolean).join(" · ");
 }
@@ -493,7 +527,9 @@ $("sound").addEventListener("change", () => {
 });
 $("subtitles").addEventListener("change", () => {
   subtitle = Number($("subtitles").value);
+  hasChosenSubtitle = true;
   $("subtitles").blur();
+  if (!source) return;
   showSubtitle();
   if (tv) window.app.controlTv("subtitle", subtitle);
 });
