@@ -35,12 +35,14 @@ class Fs11App : Application() {
     private val sites by lazy {
         SiteSource.entries.associateWith { CurrentSite(it, getSharedPreferences(FIRST_SETTINGS, MODE_PRIVATE), WebHttp) }
     }
-    private val allDetails by lazy { sites.mapValues { (_, site) -> DetailsCache(site) } }
+    private val animeSama = AnimeSama(WebHttp)
+    private val allDetails by lazy { (sites.values + animeSama).associateWith(::DetailsCache) }
 
     // Those of this side
     private val source get() = if (isAnime) SiteSource.ANIME else SiteSource.STREAM
     val currentSite: CurrentSite get() = sites.getValue(source)
-    val details: DetailsCache get() = allDetails.getValue(source)
+    fun catalog(isAnimeSama: Boolean): CatalogSource = if (isAnimeSama) animeSama else currentSite
+    fun details(title: Title): DetailsCache = allDetails.getValue(catalog(title.isAnimeSama))
 
     inner class Kept(profile: Profile) {
         private val saved = savedSettings(profile)
@@ -110,5 +112,8 @@ val Context.otherTheme: AppTheme get() = app.kept.otherTheme
 val Context.favorites: Favorites get() = app.kept.favorites
 val Context.watching: Watching get() = app.kept.watching
 val Context.currentSite: CurrentSite get() = app.currentSite
-val Context.details: DetailsCache get() = app.details
+
+/** Where this title comes from. */
+fun Context.catalogOf(title: Title): CatalogSource = app.catalog(title.isAnimeSama)
+fun Context.detailsOf(title: Title): DetailsCache = app.details(title)
 val Context.progress: Progress get() = app.kept.progress

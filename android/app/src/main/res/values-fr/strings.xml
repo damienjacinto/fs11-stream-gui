@@ -49,7 +49,7 @@
     <string name="genre_war">Guerre</string>
     <string name="genre_western">Western</string>
     <string name="season">Saison %1$s</string>
-    <string name="season_and_episode">S%1$d · Ép. %2$d</string>
+    <string name="season_and_episode">S%1$d · Ép. %2$s</string>
     <string name="untitled">Sans titre</string>
     <string name="loading_list">Chargement…</string>
     <string name="list_error">La liste n\'a pas pu être chargée.</string>
@@ -58,7 +58,7 @@
     <string name="search">Recherche</string>
     <string name="search_hint">Rechercher un film ou une série…</string>
     <string name="no_results">Aucun résultat.</string>
-    <string name="episode">Épisode %1$d</string>
+    <string name="episode">Épisode %1$s</string>
     <string name="next_episode">Épisode suivant</string>
     <string name="next_in">Démarre dans %1$d s</string>
     <string name="play_now">Lire maintenant</string>
@@ -117,6 +117,11 @@
     <string name="no_description">Pas de description.</string>
     <string name="director">Réalisation : %1$s</string>
     <string name="cast">Avec : %1$s</string>
+    <string name="first_player_french_manga">Premier lecteur sur French-Manga</string>
+    <string name="first_player_anime_sama">Premier lecteur sur Anime-Sama</string>
+    <string name="sources">Sources</string>
+    <string name="sources_hint">D\'où viennent les animes. Au moins une reste activée.</string>
+    <string name="source_state">%1$s : %2$s</string>
     <string name="first_player">Premier lecteur</string>
     <string name="backup">Secours automatique</string>
     <string name="backup_hint">Essaie les autres lecteurs quand l\'un ne fonctionne pas.</string>

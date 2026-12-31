@@ -5,13 +5,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Gives the details of titles, and keeps the latest ones. */
-class DetailsCache(private val currentSite: CurrentSite) {
+class DetailsCache(private val source: CatalogSource) {
     private val known = LruCache<String, Details>(200)
 
     fun known(title: Title): Details? = known[title.id]
 
     suspend fun get(title: Title): Details = known(title) ?: run {
-        val site = currentSite.get()
+        val site = source.get()
         withContext(Dispatchers.IO) { site.details(title.id) }.also { known.put(title.id, it) }
     }
 }

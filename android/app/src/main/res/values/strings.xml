@@ -54,7 +54,7 @@
     <string name="genre_war">War</string>
     <string name="genre_western">Western</string>
     <string name="season">Season %1$s</string>
-    <string name="season_and_episode">S%1$d · Ep. %2$d</string>
+    <string name="season_and_episode">S%1$d · Ep. %2$s</string>
     <string name="untitled">Untitled</string>
     <string name="loading_list">Loading…</string>
     <string name="list_error">The list could not be loaded.</string>
@@ -63,7 +63,7 @@
     <string name="search">Search</string>
     <string name="search_hint">Search for a film or a series…</string>
     <string name="no_results">Nothing found.</string>
-    <string name="episode">Episode %1$d</string>
+    <string name="episode">Episode %1$s</string>
     <string name="next_episode">Next episode</string>
     <string name="next_in">Starts in %1$d s</string>
     <string name="play_now">Play now</string>
@@ -121,6 +121,13 @@
     <string name="no_description">No description.</string>
     <string name="director">Director: %1$s</string>
     <string name="cast">Cast: %1$s</string>
+    <string name="french_manga" translatable="false">French-Manga</string>
+    <string name="anime_sama" translatable="false">Anime-Sama</string>
+    <string name="first_player_french_manga">First player on French-Manga</string>
+    <string name="first_player_anime_sama">First player on Anime-Sama</string>
+    <string name="sources">Sources</string>
+    <string name="sources_hint">Where the anime come from. At least one stays on.</string>
+    <string name="source_state">%1$s: %2$s</string>
     <string name="first_player">First player</string>
     <string name="backup">Automatic backup</string>
     <string name="backup_hint">Tries the other players when one does not work.</string>

@@ -17,7 +17,9 @@ class SeriesActivity : ComponentActivity() {
         if (model.season == null) {
             val id = requireNotNull(intent.getStringExtra(EXTRA_ID))
             val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
-            val season = Title(id, name, intent.getStringExtra(EXTRA_POSTER), isSeries = true)
+            val title = Title(id, name, intent.getStringExtra(EXTRA_POSTER), isSeries = true, part = intent.getStringExtra(EXTRA_PART))
+            // The lists of Anime-Sama have whole anime: go on with the last season watched
+            val season = if (title.isWholeAnime) watching.current(title) else title
             watching[season]?.version?.let { model.version = it }
             model.open(season)
         }
@@ -48,11 +50,13 @@ class SeriesActivity : ComponentActivity() {
         private const val EXTRA_ID = "id"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_POSTER = "poster"
+        private const val EXTRA_PART = "part"
 
         /** To choose an episode of this season, or of another one of the series. */
         fun intent(context: Context, season: Title): Intent = Intent(context, SeriesActivity::class.java)
             .putExtra(EXTRA_ID, season.id)
             .putExtra(EXTRA_NAME, season.name)
             .putExtra(EXTRA_POSTER, season.poster)
+            .putExtra(EXTRA_PART, season.part)
     }
 }

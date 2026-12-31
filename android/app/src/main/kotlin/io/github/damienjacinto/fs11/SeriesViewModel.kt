@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class SeriesViewModel(application: Application) : AndroidViewModel(application) {
-    private val currentSite = application.currentSite
+    private val app = application
 
     /** The season on screen. */
     var season by mutableStateOf<Title?>(null)
@@ -46,9 +46,13 @@ class SeriesViewModel(application: Application) : AndroidViewModel(application) 
         episodes = null
         failed = false
         loading?.cancel()
+        if (title.isWholeAnime) {
+            loading = viewModelScope.launch { openFirstSeason(title) }
+            return
+        }
         loading = viewModelScope.launch {
             try {
-                val site = currentSite.get()
+                val site = app.catalogOf(title).get()
                 val found = withContext(Dispatchers.IO) { site.episodes(title.id) }
                 Log.i(TAG, "Series ${title.id}: ${found.map { (version, list) -> "$version=${list.size}" }}")
                 episodes = found
@@ -60,10 +64,24 @@ class SeriesViewModel(application: Application) : AndroidViewModel(application) 
         if (seasons.isEmpty()) loadSeasons(title)
     }
 
+    private suspend fun openFirstSeason(anime: Title) {
+        try {
+            val site = app.catalogOf(anime).get()
+            seasons = withContext(Dispatchers.IO) { site.seasons(anime) }
+            Log.i(TAG, "Anime ${anime.id}: ${seasons.size} seasons")
+        } catch (e: IOException) {
+            Log.e(TAG, "Anime ${anime.id}: no seasons", e)
+            failed = true
+            return
+        }
+        val first = seasons.firstOrNull()
+        if (first == null) episodes = emptyMap() else open(first)
+    }
+
     fun retry() {
         val title = season ?: return
         viewModelScope.launch {
-            currentSite.forget()
+            app.catalogOf(title).forget()
             open(title)
         }
     }
@@ -72,7 +90,7 @@ class SeriesViewModel(application: Application) : AndroidViewModel(application) 
     private fun loadSeasons(title: Title) {
         viewModelScope.launch {
             try {
-                val site = currentSite.get()
+                val site = app.catalogOf(title).get()
                 seasons = withContext(Dispatchers.IO) { site.seasons(title) }
                 Log.i(TAG, "Series ${title.id}: ${seasons.size} seasons")
             } catch (e: IOException) {

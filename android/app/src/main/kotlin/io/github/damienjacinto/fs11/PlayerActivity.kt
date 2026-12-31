@@ -75,6 +75,7 @@ class PlayerActivity : ComponentActivity() {
     private val id get() = title.id
     private var version: Version? = null // for an episode
     private var episode = 0
+    private var label: String? = null // of the episode, if the site has one
 
     /** The version chosen for an episode says it, and the settings for a film. */
     private val audio
@@ -114,6 +115,7 @@ class PlayerActivity : ComponentActivity() {
             name = intent.getStringExtra(EXTRA_NAME).orEmpty(),
             poster = intent.getStringExtra(EXTRA_POSTER),
             isSeries = version != null,
+            part = intent.getStringExtra(EXTRA_PART),
         )
         addFavoriteButton()
         episode = intent.getIntExtra(EXTRA_EPISODE, 0)
@@ -232,7 +234,7 @@ class PlayerActivity : ComponentActivity() {
         loading?.cancel()
         showMessage(getString(R.string.loading))
         loading = scope.launch {
-            val site = currentSite.get()
+            val site = catalogOf(title).get()
             val embeds = try {
                 withContext(Dispatchers.IO) { embeds(site) }
             } catch (e: IOException) {
@@ -241,25 +243,27 @@ class PlayerActivity : ComponentActivity() {
                 return@launch
             }
             Log.i(TAG, "${describe()}: ${embeds.keys}")
-            sources = playersToTry(embeds, settings.firstPlayer, settings.backup)
+            sources = playersToTry(embeds, if (title.isAnimeSama) settings.animeSamaPlayer else settings.firstPlayer, settings.backup)
             playFirstSource(site)
         }
     }
 
-    private fun embeds(site: Site): Map<Provider, String> {
-        val version = version ?: return site.filmEmbeds(id, audio)
-        return site.episodes(id)[version]?.find { it.number == episode }?.embeds.orEmpty()
+    private fun embeds(site: Catalog): Map<Provider, String> {
+        val version = version ?: return (site as Site).filmEmbeds(id, audio)
+        val found = site.episodes(id)[version]?.find { it.number == episode }
+        label = found?.label
+        return found?.embeds.orEmpty()
     }
 
     private fun describe() = if (version == null) "Film $id" else "Series $id $version episode $episode"
 
     /** Play the first of [sources] that gives a playlist. */
-    private suspend fun playFirstSource(site: Site) {
+    private suspend fun playFirstSource(site: Catalog) {
         while (sources.isNotEmpty()) {
             val (provider, embed) = sources.first()
             val stream = try {
                 withContext(Dispatchers.IO) {
-                    provider.findStream(embed, site.origin, WebHttp)
+                    provider.findStream(site.embedPage(embed), site.origin, WebHttp)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -321,7 +325,7 @@ class PlayerActivity : ComponentActivity() {
                 // Also called after a skip or a change of quality
                 if (firstImageAt != null) return
                 firstImageAt = SystemClock.elapsedRealtime()
-                watching.add(title, version, episode.takeIf { version != null })
+                watching.add(title, version, episode.takeIf { version != null }, label)
                 if (position != C.TIME_UNSET && position > 0) showTime(getString(R.string.resuming, time(position)))
             }
 
@@ -377,13 +381,13 @@ class PlayerActivity : ComponentActivity() {
         Log.i(TAG, "${sources.first().first}: getting a new link")
         stop()
         showMessage(getString(R.string.loading))
-        loading = scope.launch { playFirstSource(currentSite.get()) }
+        loading = scope.launch { playFirstSource(catalogOf(title).get()) }
     }
 
     private fun tryNextSource() {
         stop() // keeps the position for the next player
         dropFirstSource()
-        loading = scope.launch { playFirstSource(currentSite.get()) }
+        loading = scope.launch { playFirstSource(catalogOf(title).get()) }
     }
 
     /** Stop loading or playing, and remember where the video was and its tracks. */
@@ -415,20 +419,21 @@ class PlayerActivity : ComponentActivity() {
         playerView.useController = false
         playerView.keepScreenOn = true
         goingOn = scope.launch {
-            val site = currentSite.get()
+            val site = catalogOf(title).get()
             val next = try {
                 withTimeoutOrNull(NEXT_TIMEOUT) { withContext(Dispatchers.IO) { site.next(title, version, episode) } }
             } catch (e: IOException) {
                 Log.e(TAG, "${describe()}: no answer about the next one", e)
                 null
             }
-            Log.i(TAG, "Next: ${next?.let { (season, number) -> "${season.id} episode $number" }}")
+            Log.i(TAG, "Next: ${next?.let { (season, number) -> "${season.id} episode ${number.number}" }}")
             if (next == null) {
                 finish()
                 return@launch
             }
-            val (season, number) = next
-            val name = "${displayName(season.name)} - ${getString(R.string.episode, number)}"
+            val (season, following) = next
+            val number = following.number
+            val name = "${displayName(season.name)} - ${episodeName(following)}"
             findViewById<TextView>(R.id.next_name).text = name
             val button = findViewById<Button>(R.id.next_play)
             button.setOnClickListener { play(season, version, number) }
@@ -468,6 +473,7 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_ID = "id"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_POSTER = "poster"
+        private const val EXTRA_PART = "part"
         private const val EXTRA_VERSION = "version"
         private const val EXTRA_EPISODE = "episode"
         private const val EXTRA_TRACKS = "tracks"
@@ -486,6 +492,7 @@ class PlayerActivity : ComponentActivity() {
             .putExtra(EXTRA_ID, film.id)
             .putExtra(EXTRA_NAME, film.name)
             .putExtra(EXTRA_POSTER, film.poster)
+            .putExtra(EXTRA_PART, film.part)
 
         /** To play an episode of a season. */
         fun intent(context: Context, season: Title, version: Version, episode: Int): Intent =

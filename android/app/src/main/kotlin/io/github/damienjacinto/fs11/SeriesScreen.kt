@@ -82,6 +82,7 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
             Button(
                 onClick = { favorites.toggle(season) },
                 modifier = Modifier.fillMaxWidth().focusRequester(favorite),
+                enabled = !season.isWholeAnime, // a season is about to replace it
             ) {
                 Text(
                     stringResource(if (season in favorites) R.string.remove_favorite else R.string.add_favorite),
@@ -156,7 +157,7 @@ private fun Seasons(seasons: List<Title>, current: Title, onSelect: (Title) -> U
             val isCurrent = season.id == current.id
             val isAlone = seasons.count { it.season == season.season } == 1
             Option(
-                when (val number = season.season) {
+                if (season.part != null) displayName(season.part) else when (val number = season.season) {
                     null -> displayName(season.name)
                     // Several parts of it: "Season 4", "Season 4 - Final Part"
                     else if !isAlone -> displayName(season.name.removePrefix(season.seriesName.orEmpty()).trimStart(' ', '-', '–', '/', ':'))
@@ -203,7 +204,7 @@ private fun Episodes(
                 ),
                 scale = CardDefaults.scale(focusedScale = 1.01f),
             ) {
-                val number = stringResource(R.string.episode, episode.number)
+                val number = episodeName(episode)
                 val video = videoKey(season.id, episode.number)
                 Box {
                     Row(
@@ -235,6 +236,9 @@ private fun Episodes(
         }
     }
 }
+
+@Composable
+private fun episodeName(episode: Episode) = LocalContext.current.episodeName(episode)
 
 @Composable
 private fun Message(text: Int) = Text(

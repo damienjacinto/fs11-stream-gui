@@ -15,7 +15,8 @@ class Favorites(private val settings: SharedPreferences) {
     var titles by mutableStateOf(readTitles(settings.getString(KEY, null)))
         private set
 
-    operator fun contains(title: Title) = titles.any { it.id == title.id }
+    /** A whole anime is there with any of its seasons. */
+    operator fun contains(title: Title) = titles.any { it.id == title.id || (title.isWholeAnime && it.seriesKey == title.id) }
 
     fun toggle(title: Title) {
         val others = titles.filter { it.id != title.id }
@@ -44,9 +45,13 @@ internal fun Title.toJson(): JSONObject = JSONObject()
     .put("name", name)
     .put("poster", poster.orEmpty())
     .put("series", isSeries)
+    .putOpt("part", part)
 
 internal fun JSONObject.toTitle() =
-    Title(getString("id"), optString("name"), optString("poster").ifEmpty { null }, optBoolean("series"))
+    Title(
+        getString("id"), optString("name"), optString("poster").ifEmpty { null }, optBoolean("series"),
+        part = optString("part").ifEmpty { null },
+    )
 
 internal fun writeTitles(titles: List<Title>): String = JSONArray(titles.map { it.toJson() }).toString()
 

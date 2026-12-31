@@ -92,6 +92,7 @@
     #status.success { color: #51cf66; }
     #sort {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 0.5rem;
       padding: 0.75rem 1.25rem 0.25rem;
@@ -115,6 +116,18 @@
     #info { display: none; }
     html.with-info #grid { flex: 0 0 68%; grid-template-columns: repeat(5, minmax(0, 1fr)); }
     html.with-info .card img { height: auto; aspect-ratio: 2 / 3; }
+    /* The lists of Anime-Sama have wide images */
+    #grid.wide { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+    html.with-info #grid.wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #grid.wide .card img, #grid .row.wide .card img { height: auto; aspect-ratio: 16 / 9; }
+    /* The rows of each source of anime */
+    #grid .results { grid-column: 1 / -1; min-width: 0; }
+    #grid .results h2 { font-size: 1rem; padding: 0 0.5rem; }
+    #grid .row { display: flex; gap: 1rem; padding: 0.625rem 0.5rem; overflow-x: auto; }
+    #grid .row .card { flex: 0 0 9rem; }
+    #grid .row.wide .card { flex-basis: 15rem; }
+    #grid .row .card img { height: auto; aspect-ratio: 2 / 3; }
+    #grid .row .loading { flex: 0 0 auto; align-self: center; }
     html.with-info #info {
       flex: 1;
       display: flex;
@@ -189,6 +202,19 @@
       background: rgba(10, 10, 25, 0.8);
       color: #7ae582;
       font-weight: 700;
+    }
+    /* Only where the titles of several sources are together */
+    .card .source { display: none; }
+    #grid.mixed .card .source:not(:empty) {
+      display: block;
+      position: absolute;
+      top: 0.5rem;
+      left: 0.5rem;
+      padding: 0.125rem 0.5rem;
+      border-radius: 1rem;
+      background: rgba(10, 10, 25, 0.8);
+      color: #fff;
+      font-size: 0.6875rem;
     }
     .card .info { padding: 0.5rem 0.625rem; }
     .card .title {
@@ -497,6 +523,8 @@
     const fs = require("fs");
     const { prepareDataDir, readSettings, writeSettings, sameDir } = require("./data.js");
     const { embedOf } = require("./source.js");
+    const animeSama = require("./anime-sama.js");
+    const { isOfAnimeSama } = animeSama;
     const { THEMES, themeName, applyTheme, colorWith } = require("./themes.js");
 
     // From main.js, which finds the data folder before opening this page.
@@ -556,7 +584,7 @@
     const APPS = { stream: `FS11 ${SIDES.stream}`, anime: `FS11 ${SIDES.anime}` };
     const DISPLAY_SETTINGS = ["language", "defaultOrder", "showInfo", "watchingDays"];
     const PLAYBACK_SETTINGS = ["audio", "players"];
-    const OWN_SETTINGS = ["favorites", "watching", "progress", "theme", ...DISPLAY_SETTINGS, ...PLAYBACK_SETTINGS];
+    const OWN_SETTINGS = ["favorites", "watching", "progress", "theme", "animeSources", "animeSamaPlayers", ...DISPLAY_SETTINGS, ...PLAYBACK_SETTINGS];
     let isAnime = shared.app === "anime";
     // What a profile has for one side. The anime start with the display and the
     // playback of the films and series, but with their own theme.
@@ -642,12 +670,15 @@
       return (title || t("untitled")).replace(/\bsaison\s+(\d+)/i, (match, number) => t("season", { number }));
     }
 
+    // Most are numbers; the special ones have a name
+    const episodeName = (label) => (/^\d/.test(label) ? t("episode", { number: label }) : String(label));
+
     function translate(root) {
       for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
       for (const el of root.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
       for (const el of root.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
       for (const el of root.querySelectorAll("[data-title]")) el.textContent = displayTitle(el.dataset.title);
-      for (const el of root.querySelectorAll("[data-episode]")) el.textContent = t("episode", { number: el.dataset.episode });
+      for (const el of root.querySelectorAll("[data-episode]")) el.textContent = episodeName(el.dataset.episode);
     }
 
     function setLanguage(code) {
@@ -729,6 +760,10 @@
       return `https://${siteDomain(ofAnime)}${pathAndQuery}`;
     }
 
+    // Of the site that has this title
+    const domainOf = ({ id }, ofAnime) => (isOfAnimeSama(id) ? new URL(animeSama.ORIGIN).host : siteDomain(ofAnime));
+    const readAnimeSama = (options) => (url) => fetchHtml(url, options);
+
     async function readAnnouncedDomain(url) {
       const link = new DOMParser().parseFromString(await fetchHtml(url, { timeout: 8000 }), "text/html").getElementById("mainUrl");
       return parseDomain((link && link.getAttribute("href")) || "");
@@ -774,32 +809,39 @@
     // --- Players -----------------------------------------------------------
     // The players of each site that the app can play, in the default order. The
     // user's order is a list of { id, enabled } in the settings.
-    const PLAYER_NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid", voe: "VOE", filmoon: "Filemoon" };
-    const sitePlayers = () => (isAnime ? ["vidzy", "luluvid"] : ["vidzy", "uqload", "voe", "filmoon"]);
-    let players = readPlayers(own.players);
+    const PLAYER_NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid", voe: "VOE", filmoon: "Filemoon", vidmoly: "Vidmoly" };
+    // Those of the site of this side, or of Anime-Sama, by the setting that has their order
+    const sitePlayers = (key) => (key === "animeSamaPlayers" ? animeSama.PLAYERS
+      : isAnime ? ["vidzy", "luluvid"] : ["vidzy", "uqload", "voe", "filmoon"]);
+    const readAllPlayers = () => ({ players: readPlayers("players"), animeSamaPlayers: readPlayers("animeSamaPlayers") });
+    let players = readAllPlayers();
 
-    function readPlayers(saved) {
+    function readPlayers(key) {
+      const saved = own[key];
       const list = [];
       for (const player of Array.isArray(saved) ? saved : []) {
         const id = player && player.id;
-        if (!sitePlayers().includes(id) || list.some((other) => other.id === id)) continue;
+        if (!sitePlayers(key).includes(id) || list.some((other) => other.id === id)) continue;
         list.push({ id, enabled: player.enabled !== false });
       }
       // Players added since the settings were saved go last
-      for (const id of sitePlayers()) {
+      for (const id of sitePlayers(key)) {
         if (!list.some((player) => player.id === id)) list.push({ id, enabled: true });
       }
       if (!list.some((player) => player.enabled)) list[0].enabled = true;
       return list;
     }
 
-    function enabledPlayers() {
-      return players.filter((player) => player.enabled).map((player) => player.id);
+    const playersKey = ({ id }) => (isOfAnimeSama(id) ? "animeSamaPlayers" : "players");
+
+    function enabledPlayers(key) {
+      return players[key].filter((player) => player.enabled).map((player) => player.id);
     }
 
     // --- Favorites ---------------------------------------------------------
     // Cards kept in the settings, the latest one first. Each season of a series
-    // is a card of its own, as in the site's lists.
+    // is a card of its own, as in the site's lists; those of Anime-Sama have
+    // whole anime.
     let favorites = readCards(own.favorites);
     let showingFavorites = false; // whether they are the list on screen
     let showingWatched = false; // the same for the titles being watched
@@ -810,29 +852,35 @@
       const cards = [];
       for (const card of Array.isArray(saved) ? saved : []) {
         const id = String((card && card.id) || "");
-        if (!/^\d+$/.test(id) || cards.some((other) => other.id === id)) continue;
+        if (!(/^\d+$/.test(id) || animeSama.isValidId(id)) || cards.some((other) => other.id === id)) continue;
         cards.push({
           id,
           title: String(card.title || ""),
           poster: /^https:\/\//.test(card.poster) ? card.poster : "",
           series: card.series === true,
+          ...(card.part && { part: String(card.part) }),
           ...(Number.isFinite(card.at) && { at: card.at }),
           ...(card.position > 0 && { position: Number(card.position) }),
-          ...(card.episode > 0 && { episode: Number(card.episode), version: String(card.version) }),
+          ...(card.episode > 0 && { episode: Number(card.episode), version: String(card.version), ...(card.label && { label: String(card.label) }) }),
         });
       }
       return cards;
     }
 
-    function savedCard({ id, title, poster, series }) {
-      return { id, title, poster: poster || "", series: Boolean(series) };
+    function savedCard({ id, title, poster, series, part }) {
+      return { id, title, poster: poster || "", series: Boolean(series), ...(part && { part }) };
     }
+
+    // The anime of a season of Anime-Sama, and any other card as it is
+    const wholeCard = (card) => (card.part
+      ? { id: animeSama.wholeId(card.id), title: seriesName(card), poster: card.poster, series: true } : card);
 
     function isFavorite(card) {
-      return favorites.some(({ id }) => id === card.id);
+      return favorites.some(({ id }) => id === animeSama.wholeId(card.id));
     }
 
-    function toggleFavorite(card) {
+    function toggleFavorite(chosen) {
+      const card = wholeCard(chosen);
       const add = !isFavorite(card);
       favorites = favorites.filter(({ id }) => id !== card.id);
       if (add) favorites.unshift(savedCard(card));
@@ -843,8 +891,25 @@
       if (showingFavorites) {
         renderFavorites();
       } else {
-        const el = gridEl.querySelector(`.card[data-id="${card.id}"]`);
-        if (el) markFavorite(el, add);
+        for (const el of gridEl.querySelectorAll(".card")) {
+          if (animeSama.wholeId(el.dataset.id) === card.id) markFavorite(el, add);
+        }
+      }
+      if (add && card === chosen && isOfAnimeSama(card.id)) loadPoster(card);
+    }
+
+    // The lists of Anime-Sama only have wide images: take the poster of its page
+    async function loadPoster({ id }) {
+      const [owner, ofAnime] = [profile, isAnime];
+      try {
+        const { poster } = await animeSama.fetchDetails({ id }, readAnimeSama({ quiet: true }));
+        const favorite = favorites.find((card) => card.id === id);
+        if (!poster || !favorite || owner !== profile || ofAnime !== isAnime) return;
+        favorite.poster = poster;
+        saveSetting("favorites", favorites);
+        if (showingFavorites) renderFavorites();
+      } catch (err) {
+        log("ERROR", `No poster for ${id}: ${err.message}`);
       }
     }
 
@@ -908,11 +973,13 @@
     // The same for all the seasons of a series, which the site only links by
     // their names
     function seriesKey(card) {
+      if (isOfAnimeSama(card.id || "")) return animeSama.wholeId(card.id);
       return seriesName(card).toLowerCase() || card.id;
     }
 
     // Without the season, or "" if the title has none
-    function seriesName({ title, series }) {
+    function seriesName({ title, series, part }) {
+      if (part) return title.endsWith(` - ${part}`) ? title.slice(0, -part.length - 3) : title;
       const m = series && /^(.*?)[\s\-–/:]*\bsaison\s+\d+/i.exec(title);
       return (m && m[1]) || "";
     }
@@ -928,8 +995,10 @@
       const key = seriesKey(card);
       const entry = watched.find((other) => seriesKey(other) === key) || {};
       const el = showingWatched && entry.id && gridEl.querySelector(`.card[data-id="${entry.id}"]`);
+      delete entry.label;
+      delete entry.part;
       // The same object, as the card on screen uses it
-      Object.assign(entry, savedCard(card), { at: Date.now() }, episode && { episode: episode.number, version: episode.version });
+      Object.assign(entry, savedCard(card), { at: Date.now() }, episode && { episode: episode.number, version: episode.version, ...(episode.label && { label: episode.label }) });
       watched = [entry, ...watchedSince(Math.max(...WATCHING_DAYS)).filter((other) => other !== entry)];
       if (el) fillCard(el, entry);
       log("INFO", `Watching: ${card.id}${episode ? ` episode ${episode.number}` : ""}`);
@@ -1025,44 +1094,45 @@
 
     // The genres of the sites' menus, with the names of their lists of films, of
     // series and of anime; null if there is none. For the anime, it is the longest
-    // of the lists of a genre and of a tag, as "field/value".
+    // of the lists of a genre and of a tag, as "field/value". Those of Anime-Sama
+    // come last.
     const GENRES = {
-      action: ["actions", "action-serie-", "manga_genre/Action"],
-      adventure: ["aventures", "aventure-series-", "tagz/adventure"],
+      action: ["actions", "action-serie-", "manga_genre/Action", "Action"],
+      adventure: ["aventures", "aventure-series-", "tagz/adventure", "Aventure"],
       animation: ["animations", "animation-serie-", null],
       biopic: ["biopics", "serie-biopic-", null],
-      comedy: ["comedies", "comedie-serie-", "manga_genre/Comédie"],
-      crime: ["policiers", "policier-series-", "manga_genre/Crime"],
+      comedy: ["comedies", "comedie-serie-", "manga_genre/Comédie", "Comédie"],
+      crime: ["policiers", "policier-series-", "manga_genre/Crime", "Crime"],
       documentary: ["documentaires", "documentaire-serie-", null],
-      drama: ["drames", "drame-serie-", "manga_genre/Drame"],
+      drama: ["drames", "drame-serie-", "manga_genre/Drame", "Drame"],
       family: ["familles", "familles-series-", null],
-      fantasy: ["fantastiques", "fantastique-series-", "tagz/fantasy"],
-      historical: ["historiques", "serie-historiques-", "tagz/historical"],
-      horror: ["epouvante-horreurs", "horreur-serie-", "tagz/horror"],
-      isekai: [null, null, "tagz/isekai"],
+      fantasy: ["fantastiques", "fantastique-series-", "tagz/fantasy", "Fantasy"],
+      historical: ["historiques", "serie-historiques-", "tagz/historical", "Historique"],
+      horror: ["epouvante-horreurs", "horreur-serie-", "tagz/horror", "Horreur"],
+      isekai: [null, null, "tagz/isekai", "Isekai"],
       kDrama: [null, "k-drama-", null],
       legal: [null, "judiciare-series-", null],
       liveShows: ["spectacle", null, null],
-      magic: [null, null, "tagz/magic"],
-      martialArts: ["art-martiaux", null, "tagz/martial arts"],
-      mecha: [null, null, "tagz/mecha"],
+      magic: [null, null, "tagz/magic", "Magie"],
+      martialArts: ["art-martiaux", null, "tagz/martial arts", "Arts martiaux"],
+      mecha: [null, null, "tagz/mecha", "Mechas"],
       medical: [null, "medical-series-", null],
-      music: [null, null, "tagz/music"],
-      mystery: [null, null, "manga_genre/Mystère"],
-      psychological: [null, null, "tagz/psychological"],
+      music: [null, null, "tagz/music", "Musique"],
+      mystery: [null, null, "manga_genre/Mystère", "Mystère"],
+      psychological: [null, null, "tagz/psychological", "Psychologique"],
       realityTv: [null, "streaming-tv-realits", null],
-      romance: ["romances", "romance-series-", "tagz/romance"],
-      school: [null, null, "tagz/school"],
-      scienceFiction: ["science-fictions", "science-fiction-series-", "manga_genre/Science-Fiction"],
-      seinen: [null, null, "tagz/seinen"],
-      shoujo: [null, null, "tagz/shoujo"],
-      shounen: [null, null, "tagz/shounen"],
-      sliceOfLife: [null, null, "tagz/slice of life"],
-      sports: [null, null, "tagz/sports"],
+      romance: ["romances", "romance-series-", "tagz/romance", "Romance"],
+      school: [null, null, "tagz/school", "Ecole"],
+      scienceFiction: ["science-fictions", "science-fiction-series-", "manga_genre/Science-Fiction", "Science-fiction"],
+      seinen: [null, null, "tagz/seinen", "Seinen"],
+      shoujo: [null, null, "tagz/shoujo", "Shôjo"],
+      shounen: [null, null, "tagz/shounen", "Shônen"],
+      sliceOfLife: [null, null, "tagz/slice of life", "Slice of Life"],
+      sports: [null, null, "tagz/sports", "Sport"],
       spy: ["espionnages", null, null],
-      supernatural: [null, null, "tagz/supernatural"],
-      thriller: ["thrillers", "thriller-series-", "manga_genre/Thriller"],
-      war: ["guerres", null, "tagz/war"],
+      supernatural: [null, null, "tagz/supernatural", "Surnaturel"],
+      thriller: ["thrillers", "thriller-series-", "manga_genre/Thriller", "Thriller"],
+      war: ["guerres", null, "tagz/war", "Guerre"],
       western: ["westerns", "western-series-", null],
     };
     // The countries of the site's menus, which are the original language of the
@@ -1093,7 +1163,7 @@
     const chosenFilters = {};
 
     function genreSlug(genre, cat) {
-      return GENRES[genre][cat === ANIME_CATEGORY ? 2 : cat === SERIES_CATEGORY ? 1 : 0];
+      return GENRES[genre][cat === ANIME_SAMA ? 3 : cat === ANIME_CATEGORY ? 2 : cat === SERIES_CATEGORY ? 1 : 0];
     }
 
     // The field and the value of the filters that are not categories for the site, or null
@@ -1127,10 +1197,11 @@
     const sortEl = document.getElementById("sort");
 
     // The site remembers the order for the session; without one, each page needs it
-    function fetchCategoryPage(cat, page, order, filter) {
+    function fetchCategoryPage(cat, page, order, filter, options) {
       const sort = ORDERS[order];
       const kind = fieldFilter(cat, filter) ? "xfsearch" : "cat";
       return fetchHtml(categoryPageUrl(cat, page, filter), {
+        ...options,
         form: sort && {
           dlenewssortby: sort[0],
           dledirection: sort[1],
@@ -1138,6 +1209,16 @@
           set_direction_sort: `dle_direction_${kind}`,
         },
       });
+    }
+
+    // A page of a category or of Anime-Sama, as { cards, hasMore }
+    async function fetchTitles(cat, page, order, filter, options = {}) {
+      if (cat === ANIME_SAMA) {
+        const choice = { order, genre: filter && genreSlug(filter, cat) };
+        return animeSama.fetchTitles(choice, page, readAnimeSama(options));
+      }
+      const html = await fetchCategoryPage(cat, page, order, filter, options);
+      return { cards: parseCards(html, cat !== FILMS_CATEGORY), hasMore: hasLaterPage(html, page), bytes: html.length };
     }
 
     // Whether a listing page links to any page after `page`.
@@ -1248,6 +1329,31 @@
     const FILMS_CATEGORY = "films";
     const SERIES_CATEGORY = "s-tv";
     const ANIME_CATEGORY = "manga-streaming-1";
+    const ANIME_SAMA = "anime-sama"; // its catalogue, in the same tab
+
+    // The source of the anime in their tab: the other site, or Anime-Sama
+    const SOURCE_NAMES = { frenchManga: "French-Manga", animeSama: "Anime-Sama" };
+    // Those that are on in the settings, at least one: all of them by default
+    function readSources() {
+      const names = Object.keys(SOURCE_NAMES);
+      const on = names.filter((name) => !Array.isArray(own.animeSources) || own.animeSources.includes(name));
+      return on.length ? on : names;
+    }
+    let sources = readSources();
+
+    function setSources(names) {
+      sources = names;
+      log("INFO", `Sources: ${names.join(", ")}`);
+      const query = searchBox.value.trim();
+      if (query.length >= 2) doSearch(query, { keepPicker: true });
+      else if (!sortEl.hidden) loadCategory(activeCategory(), { keepPicker: true });
+      saveSetting("animeSources", names); // after it, to leave its error on screen
+    }
+
+    // The category on screen, or behind the search
+    function activeCategory() {
+      return document.querySelector(".cat-btn.active").dataset.cat;
+    }
 
     // Parse movie cards: poster links with /index.php?newsid=NNN, after the domain
     // for the anime, and TMDB posters
@@ -1320,7 +1426,7 @@
     const INFO_PAUSE = 300; // ms on a title before its details are loaded
     const infoEl = document.getElementById("info");
     const knownDetails = new Map(); // by title
-    const detailsKey = ({ id }) => `${isAnime ? "anime/" : ""}${id}`;
+    const detailsKey = ({ id }) => `${isAnime ? "anime/" : ""}${animeSama.wholeId(id)}`;
     let showInfo = own.showInfo === true;
     let infoCard = null; // the title selected
     let infoFailed = false;
@@ -1378,8 +1484,9 @@
       // Not for each title passed on the way to another
       infoTimer = setTimeout(async () => {
         try {
-          const html = await fetchHtml(siteUrl(`/index.php?newsid=${card.id}`), { quiet: true });
-          knownDetails.set(key, parseDetails(html));
+          knownDetails.set(key, isOfAnimeSama(card.id)
+            ? await animeSama.fetchDetails(card, readAnimeSama({ quiet: true }))
+            : parseDetails(await fetchHtml(siteUrl(`/index.php?newsid=${card.id}`), { quiet: true })));
           if (infoCard === card) infoFailed = false;
         } catch (err) {
           log("ERROR", `No details for ${card.id}: ${err.message}`);
@@ -1444,13 +1551,16 @@
       title.textContent = displayTitle(card.title);
       const meta = el.querySelector(".meta");
       meta.classList.toggle("watched", Boolean(card.episode));
-      if (card.episode) meta.dataset.episode = card.episode;
-      meta.textContent = card.episode ? t("episode", { number: card.episode }) : `#${card.id}`;
+      if (card.episode) meta.dataset.episode = card.label || card.episode;
+      const isSama = isOfAnimeSama(card.id);
+      meta.textContent = card.episode ? episodeName(meta.dataset.episode) : isSama ? "" : `#${card.id}`;
+      el.querySelector(".source").textContent = isSama ? "Anime-Sama" : "";
       markFavorite(el, isFavorite(card));
       showCardProgress(el, card.id);
     }
 
-    function appendCards(cards) {
+    // At the end of the grid, or of a row of it
+    function appendCards(cards, area = gridEl) {
       for (const card of cards) {
         const el = document.createElement("button");
         el.className = "card";
@@ -1473,7 +1583,9 @@
         // toggleFavorite in the keydown handler.
         const star = document.createElement("span");
         star.className = "star";
-        el.append(info, star);
+        const source = document.createElement("span");
+        source.className = "source";
+        el.append(info, star, source);
         fillCard(el, card);
         el.addEventListener("click", (e) => {
           if (e.target === star) toggleFavorite(card);
@@ -1483,7 +1595,7 @@
         el.addEventListener("favorite", () => toggleFavorite(card));
         el.addEventListener("focus", () => selectInfo(card));
         el.addEventListener("mousemove", (e) => pointAt(card, e));
-        gridEl.appendChild(el);
+        area.appendChild(el);
       }
       // Something to show from the start
       if (cards.length && !(infoCard && gridEl.querySelector(`.card[data-id="${infoCard.id}"]`))) selectInfo(cards[0]);
@@ -1500,12 +1612,14 @@
     let currentLoad = 0;
 
     // --- Infinite scroll ---------------------------------------------------
-    // The list on screen: `fetchPage(n)` resolves to { cards, hasMore } and
-    // `describe(count)` gives the status text. Null until page 1 is shown.
-    let list = null;
+    // The lists on screen: one in the grid, or one in each row of the search of
+    // anime. `fetchPage(n)` resolves to { cards, hasMore } and `describe(count)`
+    // gives the status text. Empty until page 1 is shown.
+    let lists = [];
 
-    function startList(firstPage, fetchPage, describe) {
-      list = {
+    function startList(firstPage, fetchPage, describe, area = gridEl) {
+      const list = {
+        area,
         fetchPage,
         describe,
         page: 1,
@@ -1514,7 +1628,9 @@
         loading: false,
         failed: false,
       };
-      renderCards(firstPage.cards);
+      lists.push(list);
+      if (area === gridEl) renderCards(firstPage.cards);
+      else appendCards(firstPage.cards, area);
       if (focusResults && document.activeElement === searchBox) focusGrid();
       focusResults = false;
       setStatus(describe(list.seen.size), firstPage.cards.length ? "success" : "error");
@@ -1522,14 +1638,18 @@
     }
 
     function loadMoreIfNeeded() {
-      if (!list || list.loading || list.failed || !list.hasMore) return;
-      const below = gridEl.scrollHeight - gridEl.scrollTop - gridEl.clientHeight;
-      // Load a screen ahead (more on small windows)
-      if (below < Math.max(600, gridEl.clientHeight)) loadMore();
+      for (const list of lists) {
+        if (list.loading || list.failed || !list.hasMore) continue;
+        const { area } = list;
+        const left = area === gridEl ? area.scrollHeight - area.scrollTop - area.clientHeight
+          : area.scrollWidth - area.scrollLeft - area.clientWidth;
+        // Load a screen ahead (more on small windows)
+        if (left < Math.max(600, area === gridEl ? area.clientHeight : area.clientWidth)) loadMore(list);
+      }
     }
 
-    async function loadMore() {
-      const current = list;
+    async function loadMore(current) {
+      const { area } = current;
       const page = current.page + 1;
       current.loading = true;
       current.failed = false;
@@ -1537,22 +1657,22 @@
       footer.className = "loading";
       footer.innerHTML = '<div class="spinner"></div><span data-i18n="loading"></span>';
       translate(footer);
-      gridEl.appendChild(footer);
+      area.appendChild(footer);
       log("INFO", `loadMore: page ${page}`);
       try {
         const { cards, hasMore } = await current.fetchPage(page);
-        if (current !== list) return;
+        if (!lists.includes(current)) return;
         // Titles can move to the next page between two requests.
         const fresh = cards.filter((card) => !current.seen.has(card.id));
         fresh.forEach((card) => current.seen.add(card.id));
         log("INFO", `Page ${page}: ${cards.length} cards, ${fresh.length} new, more=${hasMore}`);
         footer.remove();
-        appendCards(fresh);
+        appendCards(fresh, area);
         current.page = page;
         current.hasMore = hasMore && cards.length > 0;
         setStatus(current.describe(current.seen.size), "success");
       } catch (err) {
-        if (current !== list) return;
+        if (!lists.includes(current)) return;
         log("ERROR", `loadMore failed: ${err && err.stack ? err.stack : err}`);
         setStatus(t("loadErrorDetails", { error: err.message }), "error");
         current.failed = true; // wait for a click instead of retrying in a loop
@@ -1563,8 +1683,8 @@
         retry.addEventListener("click", () => {
           const focused = document.activeElement === retry;
           footer.remove();
-          if (focused) focusEl([...gridEl.querySelectorAll(".card")].pop());
-          loadMore();
+          if (focused) focusEl([...area.querySelectorAll(".card")].pop());
+          loadMore(current);
         }, { once: true });
         footer.replaceChildren(retry);
       } finally {
@@ -1578,12 +1698,16 @@
 
     async function loadCategory(cat, { keepPicker = false } = {}) {
       const load = ++currentLoad;
-      list = null;
+      lists = [];
       if (!keepPicker) closePicker();
       log("INFO", `loadCategory(${cat})`);
       showingFavorites = cat === "favorites";
       showingWatched = cat === "watching";
       sortEl.hidden = showingFavorites || showingWatched;
+      // The anime come from the sources that are on
+      const site = cat === ANIME_CATEGORY && !sources.includes("frenchManga") ? ANIME_SAMA : cat;
+      gridEl.classList.toggle("wide", site === ANIME_SAMA);
+      gridEl.classList.toggle("mixed", showingFavorites || showingWatched);
       if (showingWatched) {
         const cards = watchedSince(watchingDays);
         gridEl.scrollTop = 0;
@@ -1603,32 +1727,40 @@
       for (const btn of sortEl.querySelectorAll("[data-order]")) btn.classList.toggle("active", btn.dataset.order === order);
       showLoading();
       setStatus(t("loadingCategory"));
+      const describe = (count) => (count ? t("itemsLoaded", { count }) : t("noTitles"));
+      if (cat === ANIME_CATEGORY && sources.length > 1) {
+        showRows(load, {
+          frenchManga: async (page) => {
+            await domainReady();
+            const result = await fetchTitles(cat, page, order, filter, { quiet: true });
+            if (!result.cards.length) throw new Error(`Nothing in ${result.bytes} bytes`);
+            return result;
+          },
+          animeSama: (page) => fetchTitles(ANIME_SAMA, page, order, filter, { quiet: true }),
+        }, describe);
+        return;
+      }
       try {
-        await domainReady();
+        if (site !== ANIME_SAMA) await domainReady();
         if (load !== currentLoad) return;
-        log("INFO", `Fetching: ${categoryPageUrl(cat, 1, filter)} by ${order}`);
-        const html = await fetchCategoryPage(cat, 1, order, filter);
+        log("INFO", `Fetching: ${site} by ${order}, filter=${filter}`);
+        const firstPage = await fetchTitles(site, 1, order, filter);
         if (load !== currentLoad) return;
-        log("INFO", `Fetched ${html.length} bytes`);
-        const series = cat !== FILMS_CATEGORY;
-        const cards = parseCards(html, series);
+        const { cards, bytes } = firstPage;
         log("INFO", `Parsed ${cards.length} cards`);
-        if (cards.length === 0) {
+        if (cards.length === 0 && bytes !== undefined) {
           // Scraping returned no cards — the site layout may have changed
           // or we hit a bot-protection page. Show diagnostics.
-          setStatus(t("noTitlesDetails", { bytes: html.length }), "error");
+          setStatus(t("noTitlesDetails", { bytes }), "error");
           gridEl.innerHTML = '<div class="loading"><span data-i18n="noTitles"></span><br><small></small></div>';
           translate(gridEl);
-          gridEl.querySelector("small").textContent = t("responseSize", { bytes: html.length });
+          gridEl.querySelector("small").textContent = t("responseSize", { bytes });
           return;
         }
         startList(
-          { cards, hasMore: hasLaterPage(html, 1) },
-          async (page) => {
-            const pageHtml = await fetchCategoryPage(cat, page, order, filter);
-            return { cards: parseCards(pageHtml, series), hasMore: hasLaterPage(pageHtml, page) };
-          },
-          (count) => t("itemsLoaded", { count }),
+          firstPage,
+          (page) => fetchTitles(site, page, order, filter),
+          describe,
         );
       } catch (err) {
         if (load !== currentLoad) return;
@@ -1672,7 +1804,7 @@
 
     // Returns [{ version, episodes: [{ number, title }] }], keeping only
     // episodes that one of these players has.
-    function parseEpisodes(json, order = enabledPlayers()) {
+    function parseEpisodes(json, order = enabledPlayers("players")) {
       const data = JSON.parse(json);
       const info = data.info || {};
       return Object.keys(VERSION_LABELS).map((version) => ({
@@ -1691,6 +1823,7 @@
     // Every season of a series, `card` included, as cards in order. The site
     // keeps one entry per season; they share a tag, found with the metadata.
     async function fetchSeasons(card, ofAnime = isAnime) {
+      if (isOfAnimeSama(card.id)) return animeSama.fetchSeasons(card, readAnimeSama());
       if (ofAnime) return fetchAnimeSeasons(card);
       const { meta } = JSON.parse(await fetchHtml(siteUrl(`/engine/ajax/film_api.php?id=${card.id}`, false)));
       const tag = String((meta && meta.tagz) || "");
@@ -1743,6 +1876,12 @@
 
     // By version, as parseEpisodes gives them
     async function fetchEpisodes({ id }, ofAnime = isAnime, order = undefined) {
+      if (isOfAnimeSama(id)) {
+        const usable = order || enabledPlayers("animeSamaPlayers");
+        return (await animeSama.fetchEpisodes(id, readAnimeSama()))
+          .map(({ version, episodes }) => ({ version, episodes: episodes.filter(({ embeds }) => usable.some((player) => embeds[player])) }))
+          .filter(({ episodes }) => episodes.length);
+      }
       const path = ofAnime ? "/engine/ajax/manga_episodes_api.php" : "/ep-data.php";
       return parseEpisodes(await fetchHtml(siteUrl(`${path}?id=${id}`, ofAnime)), order);
     }
@@ -1757,20 +1896,25 @@
     // version, and never past an episode or a season that is missing.
     async function findNextEpisode({ card, episode: { version, number }, order, isAnime: ofAnime }) {
       const load = (season) => fetchEpisodes(season, ofAnime, order);
-      const numbers = (versions) => (versions.find((entry) => entry.version === version) || { episodes: [] }).episodes.map((e) => e.number);
+      const episodesOf = (versions) => (versions.find((entry) => entry.version === version) || { episodes: [] }).episodes;
+      const toPlay = (season, { number: next, label }) => ({ card: season, episode: { version, number: next, label } });
       const versions = await load(card);
-      if (numbers(versions).includes(number + 1)) return { card, episode: { version, number: number + 1 } };
+      const following = episodesOf(versions).find((e) => e.number === number + 1);
+      if (following) return toPlay(card, following);
       if (versions.some(({ episodes }) => episodes.some((e) => e.number > number))) return null;
-      const season = (await fetchSeasons(card, ofAnime)).find((other) => seasonNumber(other) === seasonNumber(card) + 1);
+      const seasons = await fetchSeasons(card, ofAnime);
+      const season = isOfAnimeSama(card.id) ? animeSama.seasonAfter(card, seasons)
+        : seasons.find((other) => seasonNumber(other) === seasonNumber(card) + 1);
       if (!season) return null;
-      const [first] = numbers(await load(season));
-      return first === undefined ? null : { card: season, episode: { version, number: first } };
+      const [first] = episodesOf(await load(season));
+      return first ? toPlay(season, first) : null;
     }
 
     let pickerVersion = "vf"; // last version chosen, kept from season to season
 
-    // `knownSeasons` is given when switching season inside the picker.
-    async function openPicker(card, knownSeasons) {
+    // `knownSeasons` is given when switching season inside the picker, or going to
+    // one from a whole anime, which `isFirst` says.
+    async function openPicker(card, knownSeasons, isFirst = false) {
       closePicker();
       const load = pickerLoad;
       pickerOpener = document.activeElement;
@@ -1803,6 +1947,30 @@
       close.focus();
       log("INFO", `openPicker: ${card.id}`);
 
+      // Anime-Sama lists whole anime: go to the season watched last, or the first one
+      if (animeSama.isWhole(card.id)) {
+        let found = [];
+        try {
+          found = await fetchSeasons(card);
+        } catch (err) {
+          if (load !== pickerLoad) return;
+          log("ERROR", `fetchSeasons failed: ${err && err.stack ? err.stack : err}`);
+          setStatus(t("loadErrorDetails", { error: err.message }), "error");
+          body.textContent = t("episodesError");
+          return;
+        }
+        if (load !== pickerLoad) return;
+        const last = watched.find((entry) => seriesKey(entry) === card.id);
+        const season = found.find(({ id }) => last && id === last.id) || found[0];
+        if (season) {
+          openPicker(season, found, true);
+          return;
+        }
+        setStatus(t("noEpisodes"), "error");
+        body.textContent = t("noEpisodes");
+        return;
+      }
+
       // Seasons are a bonus: never hold the episodes back for long
       const seasonsLoaded = knownSeasons || Promise.race([
         fetchSeasons(card).catch((err) => {
@@ -1817,7 +1985,7 @@
         for (const season of seasons) {
           const number = seasonNumber(season);
           const isAlone = seasons.filter((other) => seasonNumber(other) === number).length === 1;
-          const label = number === Infinity ? season.title
+          const label = season.part ? displayTitle(season.part) : number === Infinity ? season.title
             : isAlone ? t("season", { number }) : displayTitle(season.title.replace(/^.*?(?=saison\s*\d)/i, ""));
           const button = make("button", "nav-btn", label);
           button.classList.toggle("active", season.id === card.id);
@@ -1828,7 +1996,7 @@
         }
         top.after(row);
         // Stay on the seasons after switching, to be able to go on to another
-        if (knownSeasons && document.activeElement === close) focusEl(row.querySelector(".active"));
+        if (knownSeasons && !isFirst && document.activeElement === close) focusEl(row.querySelector(".active"));
       };
 
       let versions;
@@ -1855,7 +2023,7 @@
       setStatus(t("chooseEpisode"), "success");
       // Go on from the last episode played, unless only switching season
       const last = watched.find(({ id }) => id === card.id);
-      if (last && last.version && !knownSeasons) pickerVersion = last.version;
+      if (last && last.version && (!knownSeasons || isFirst)) pickerVersion = last.version;
 
       const tabs = make("div", "versions");
       const episodesEl = make("div", "episodes");
@@ -1863,13 +2031,13 @@
       const show = ({ version, episodes }, tab) => {
         for (const other of tabs.children) other.classList.toggle("active", other === tab);
         episodesEl.textContent = "";
-        for (const { number, title } of episodes) {
-          const button = make("button", "nav-btn episode", t("episode", { number }) + (title ? ` - ${title}` : ""));
+        for (const { number, title, label } of episodes) {
+          const button = make("button", "nav-btn episode", episodeName(label || number) + (title ? ` - ${title}` : ""));
           button.dataset.number = number;
           addProgress(button);
           showProgress(button, card.id, number);
           button.addEventListener("click", () => {
-            const episode = { version, number };
+            const episode = { version, number, label };
             launchStream(card, episode, readProgress(card.id, number).position);
           });
           episodesEl.appendChild(button);
@@ -2004,12 +2172,22 @@
                   <button type="button" class="nav-btn" data-audio="original" data-i18n="audioOriginal"></button>
                 </div>
               </div>
-              <div class="setting">
-                <div class="label" data-i18n="players"></div>
+              ${isAnime ? `<div class="setting" id="sources">
+                <div class="label" data-i18n="sources"></div>
+                <div class="note" data-i18n="sourcesHelp"></div>
+                <div class="versions"></div>
+              </div>` : ""}
+              <div class="setting" data-players="players">
+                <div class="label" data-i18n="${isAnime ? "playersFrenchManga" : "players"}"></div>
                 <div class="note" data-i18n="playersHelp"></div>
                 <div class="list"></div>
-                <div class="note" id="players-note" role="status"></div>
+                <div class="note players-note" role="status"></div>
               </div>
+              ${isAnime ? `<div class="setting" data-players="animeSamaPlayers">
+                <div class="label" data-i18n="playersAnimeSama"></div>
+                <div class="list"></div>
+                <div class="note players-note" role="status"></div>
+              </div>` : ""}
             </div>
             <div class="tab" data-tab="player" hidden>
               <div class="note" data-i18n="bothHelp"></div>
@@ -2260,6 +2438,37 @@
         });
       }
 
+      const sourcesEl = form.querySelector("#sources .versions");
+      const showSourceButtons = () => {
+        for (const button of sourcesEl.children) {
+          const { name } = button.dataset;
+          const isOn = sources.includes(name);
+          button.textContent = `${SOURCE_NAMES[name]}${t("colon")}${t(isOn ? "playerOn" : "playerOff")}`;
+          button.classList.toggle("active", isOn);
+          button.setAttribute("aria-pressed", String(isOn));
+        }
+        // The players only of those that are on
+        for (const [key, name] of [["players", "frenchManga"], ["animeSamaPlayers", "animeSama"]]) {
+          form.querySelector(`[data-players="${key}"]`).hidden = !sources.includes(name);
+        }
+      };
+      if (sourcesEl) {
+        for (const name of Object.keys(SOURCE_NAMES)) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "nav-btn";
+          button.dataset.name = name;
+          button.addEventListener("click", () => {
+            const next = Object.keys(SOURCE_NAMES).filter((other) => sources.includes(other) !== (other === name));
+            if (!next.length) return; // the last one stays on
+            setSources(next);
+            showSourceButtons();
+          });
+          sourcesEl.appendChild(button);
+        }
+        showSourceButtons();
+      }
+
       const themesEl = form.querySelector("#themes");
       const markTheme = () => {
         for (const button of themesEl.children) {
@@ -2313,7 +2522,7 @@
           button.setAttribute("aria-selected", String(button.dataset.showTab === name));
         }
         if (name === "logs") showLogs();
-        if (name === "playback") showPlayers(form.querySelector('[data-tab="playback"]'));
+        if (name === "playback") for (const el of form.querySelectorAll("[data-players]")) showPlayers(el);
       };
       // Returns whether the app is about to restart, or null if refused
       const setFolder = (folder) => {
@@ -2433,10 +2642,12 @@
       focusEl(form.querySelector(".tabs .active"));
     }
 
-    // Fill the Players tab `tabEl`. Changes are saved at once.
+    // Fill a list of players of the Playback tab. Changes are saved at once.
     function showPlayers(tabEl, message = "", isError = false) {
       const listEl = tabEl.querySelector(".list");
-      const note = tabEl.querySelector("#players-note");
+      const note = tabEl.querySelector(".players-note");
+      const key = tabEl.dataset.players;
+      const shown = players[key];
       note.textContent = message;
       note.classList.toggle("error", isError);
       listEl.textContent = "";
@@ -2457,14 +2668,14 @@
         if (!list.some((player) => player.enabled)) {
           showPlayers(tabEl, t("playersOne"), true);
         } else {
-          players = list;
-          saveSetting("players", players);
-          log("INFO", `Players: ${enabledPlayers().join(", ")}`);
-          showPlayers(tabEl, t("playersSaved", { players: enabledPlayers().map((name) => PLAYER_NAMES[name]).join(", ") }));
+          players[key] = list;
+          saveSetting(key, list);
+          log("INFO", `${key}: ${enabledPlayers(key).join(", ")}`);
+          showPlayers(tabEl, t("playersSaved", { players: enabledPlayers(key).map((name) => PLAYER_NAMES[name]).join(", ") }));
         }
         focusEl(listEl.querySelector(`[data-player="${id}"] .${className}`));
       };
-      players.forEach(({ id, enabled }, index) => {
+      shown.forEach(({ id, enabled }, index) => {
         const name = PLAYER_NAMES[id];
         const row = document.createElement("div");
         row.className = "player";
@@ -2474,10 +2685,10 @@
         label.className = "name";
         label.textContent = `${index + 1}. ${name}`;
         const move = (className, text, title, step) => {
-          const possible = index + step >= 0 && index + step < players.length;
+          const possible = index + step >= 0 && index + step < shown.length;
           const button = make(className, text, title, () => {
             if (!possible) return;
-            const list = [...players];
+            const list = [...shown];
             [list[index], list[index + step]] = [list[index + step], list[index]];
             apply(list, id, className);
           });
@@ -2485,7 +2696,7 @@
           return button;
         };
         const toggle = make("toggle", t(enabled ? "playerOn" : "playerOff"), "", () => {
-          apply(players.map((player) => (player.id === id ? { id, enabled: !enabled } : player)), id, "toggle");
+          apply(shown.map((player) => (player.id === id ? { id, enabled: !enabled } : player)), id, "toggle");
         });
         toggle.classList.toggle("active", enabled);
         toggle.setAttribute("aria-pressed", String(enabled));
@@ -2615,6 +2826,7 @@
       const wasDefault = first.classList.contains("active") && searchBox.value.trim().length < 2
         && !chosenFilters[cat] && !chosenOrders[cat];
       const previousOrder = defaultOrder;
+      const previousSources = String(sources);
       profile = next;
       settings = next.settings;
       shared.profile = next.id;
@@ -2625,7 +2837,7 @@
       showProfile();
       renderInfo();
       if ((settings.tvMode === true) !== isTvMode()) setTvMode(!isTvMode());
-      if (wasDefault && previousOrder === defaultOrder) {
+      if (wasDefault && previousOrder === defaultOrder && previousSources === String(sources)) {
         gridEl.scrollTop = 0;
         for (const el of gridEl.querySelectorAll(".card")) {
           markFavorite(el, isFavorite({ id: el.dataset.id }));
@@ -2664,7 +2876,8 @@
       watchingDays = readWatchingDays();
       watched = readWatched();
       defaultOrder = readDefaultOrder();
-      players = readPlayers(own.players);
+      players = readAllPlayers();
+      sources = readSources();
       audio = readAudio();
       chosenOrders = {};
       for (const cat of Object.keys(chosenFilters)) delete chosenFilters[cat];
@@ -2831,7 +3044,7 @@
       clearTimeout(searchTimer);
       const q = searchBox.value.trim();
       if (q.length >= 2) doSearch(q);
-      else loadCategory(document.querySelector(".cat-btn.active").dataset.cat);
+      else loadCategory(activeCategory());
     }
 
     document.getElementById("settings-btn").addEventListener("click", openSettings);
@@ -3100,7 +3313,7 @@
     // `episode` is { version, number } for series, null for films. It can start
     // `from` a number of seconds.
     const startAt = (from) => Math.max(0, from - 10); // a reminder of what came before
-    const videoLabel = (card, episode) => displayTitle(card.title || card.id) + (episode ? ` - ${t("episode", { number: episode.number })}` : "");
+    const videoLabel = (card, episode) => displayTitle(card.title || card.id) + (episode ? ` - ${episodeName(episode.label || episode.number)}` : "");
     const videoKey = (card, episode, ofAnime) => [ofAnime ? "anime" : "", card.id, episode && episode.version, episode && episode.number].join("/");
     function launchStream(card, episode = null, from = 0) {
       const label = videoLabel(card, episode);
@@ -3110,16 +3323,16 @@
         ipcRenderer.send("show-player", key);
         return;
       }
-      const order = enabledPlayers();
+      const order = enabledPlayers(playersKey(card));
       const video = { card, episode, profile, label, order, isAnime };
       videos.set(key, video);
       latest = key;
-      log("INFO", `launchStream: ${key} on ${siteDomain()}`);
+      log("INFO", `launchStream: ${key} on ${domainOf(card)}`);
       setStatus(t("launching", { title: label }), "success");
       ipcRenderer.send("play", {
         key,
         title: label,
-        domain: siteDomain(),
+        domain: domainOf(card),
         isAnime,
         theme: own.theme,
         id: card.id,
@@ -3184,7 +3397,7 @@
         ipcRenderer.send("play-next", lastKey, {
           key,
           title: label,
-          domain: siteDomain(ofAnime),
+          domain: domainOf(card, ofAnime),
           id: card.id,
           episode: episode.number,
           version: episode.version,
@@ -3206,8 +3419,9 @@
         }
         if (!shared.profiles.includes(owner)) return; // deleted since
         const theirs = ownOf(owner, ofAnime);
-        const others = readCards(theirs.favorites).filter(({ id }) => id !== card.id);
-        theirs.favorites = isFavoriteOf(owner, ofAnime, card) ? others : [savedCard(card), ...others];
+        const whole = wholeCard(card);
+        const others = readCards(theirs.favorites).filter(({ id }) => id !== whole.id);
+        theirs.favorites = isFavoriteOf(owner, ofAnime, card) ? others : [savedCard(whole), ...others];
         saveSettings();
         tellFavorites();
       },
@@ -3225,7 +3439,7 @@
     });
 
     function isFavoriteOf(owner, ofAnime, card) {
-      return readCards(ownOf(owner, ofAnime).favorites).some(({ id }) => id === card.id);
+      return readCards(ownOf(owner, ofAnime).favorites).some(({ id }) => id === animeSama.wholeId(card.id));
     }
 
     // The stars of the videos follow the favorites
@@ -3244,21 +3458,23 @@
         document.querySelectorAll(".cat-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         searchBox.value = "";
-        loadCategory(btn.dataset.cat);
+        loadCategory(activeCategory());
       });
     });
 
     sortEl.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-order]");
       if (!btn || btn.classList.contains("active")) return;
-      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      const cat = activeCategory();
       chosenOrders[cat] = btn.dataset.order;
       loadCategory(cat);
     });
 
+
+
     const genreBtn = document.getElementById("genre-btn");
     genreBtn.addEventListener("click", () => {
-      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      const cat = activeCategory();
       openFilter(genreBtn, "genre", Object.keys(GENRES).filter((genre) => genreSlug(genre, cat)));
     });
     const countryBtn = document.getElementById("country-btn");
@@ -3266,7 +3482,7 @@
 
     const resetFilterBtn = document.getElementById("reset-filter-btn");
     resetFilterBtn.addEventListener("click", () => {
-      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      const cat = activeCategory();
       focusEl(genreBtn); // this button goes away
       chosenFilters[cat] = undefined;
       loadCategory(cat);
@@ -3274,7 +3490,7 @@
 
     // The genre and the country of the category on screen, on their buttons
     function showFilters() {
-      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      const cat = activeCategory();
       const filter = chosenFilters[cat];
       for (const [button, kind, values] of [[genreBtn, "genre", GENRES], [countryBtn, "country", COUNTRIES]]) {
         const isChosen = filter !== undefined && Object.hasOwn(values, filter);
@@ -3289,7 +3505,7 @@
     function openFilter(opener, kind, values) {
       closePicker();
       pickerOpener = opener;
-      const { cat } = document.querySelector(".cat-btn.active").dataset;
+      const cat = activeCategory();
       pickerEl.innerHTML = `
         <div class="panel">
           <div class="top">
@@ -3330,32 +3546,41 @@
       focusResults = false;
       const q = searchBox.value.trim();
       if (q.length < 2) {
-        loadCategory(document.querySelector(".cat-btn.active").dataset.cat);
+        loadCategory(activeCategory());
         return;
       }
       searchTimer = setTimeout(() => doSearch(q), 500);
     });
 
-    async function doSearch(q) {
+    async function doSearch(q, { keepPicker = false } = {}) {
       const load = ++currentLoad;
-      list = null;
+      lists = [];
       showingFavorites = false;
       showingWatched = false;
       sortEl.hidden = true;
-      closePicker();
+      const isWide = isAnime && sources.length === 1 && sources[0] === "animeSama";
+      gridEl.classList.toggle("wide", isWide);
+      gridEl.classList.remove("mixed");
+      if (!keepPicker) closePicker();
       showLoading();
       setStatus(t("searching", { query: q }));
       log("INFO", `doSearch(${q})`);
-      try {
+      // Of the site of this side
+      const fetchPage = async (page, options = {}) => {
+        if (isWide) return animeSama.fetchTitles({ query: q }, page, readAnimeSama());
         await domainReady();
-        if (load !== currentLoad) return;
-        const url = siteUrl("/engine/ajax/search.php");
-        log("INFO", `Fetching: ${url}`);
-        const fetchPage = async (page) => {
-          const html = await fetchHtml(url, { form: { query: q, page } });
-          // The site ends a page with a "show more" row when another follows.
-          return { cards: parseSearchResults(html), hasMore: html.includes("search-more") };
-        };
+        const html = await fetchHtml(siteUrl("/engine/ajax/search.php"), { form: { query: q, page }, ...options });
+        // The site ends a page with a "show more" row when another follows.
+        return { cards: parseSearchResults(html), hasMore: html.includes("search-more") };
+      };
+      if (isAnime && sources.length > 1) {
+        showRows(load, {
+          frenchManga: (page) => fetchPage(page, { quiet: true }),
+          animeSama: (page) => animeSama.fetchTitles({ query: q }, page, readAnimeSama({ quiet: true })),
+        }, (count) => (count ? t("searchResults", { count, query: q }) : t("noTitles")));
+        return;
+      }
+      try {
         const firstPage = await fetchPage(1);
         if (load !== currentLoad) return;
         log("INFO", `Parsed ${firstPage.cards.length} cards`);
@@ -3365,6 +3590,70 @@
         gridEl.innerHTML = "";
         log("ERROR", `doSearch failed: ${err && err.stack ? err.stack : err}`);
         setStatus(t("searchError", { error: err.message }), "error");
+      }
+    }
+
+    // A row for each source of anime. They answer on their own: one that is slow or
+    // down does not hold the other back. `searches` gives the pages of each one.
+    function showRows(load, searches, describeCount) {
+      gridEl.textContent = "";
+      let failed = 0;
+      const describe = () => describeCount(lists.reduce((sum, { seen }) => sum + seen.size, 0));
+      const search = async (name, row) => {
+        row.innerHTML = '<div class="loading"><div class="spinner"></div><span data-i18n="loading"></span></div>';
+        translate(row);
+        try {
+          const firstPage = await searches[name](1);
+          if (load !== currentLoad) return;
+          log("INFO", `${name}: ${firstPage.cards.length} results`);
+          row.textContent = "";
+          if (firstPage.cards.length) {
+            startList(firstPage, searches[name], describe, row);
+            // The details are of the first row, even when it is the last to answer
+            if (row.parentElement === gridEl.firstChild && !gridEl.contains(document.activeElement)) selectInfo(firstPage.cards[0]);
+          } else {
+            row.parentElement.remove();
+          }
+        } catch (err) {
+          if (load !== currentLoad) return;
+          log("ERROR", `${name} failed: ${err && err.stack ? err.stack : err}`);
+          failed++;
+          const retry = document.createElement("button");
+          retry.className = "nav-btn retry";
+          retry.dataset.i18n = "loadErrorRetry";
+          retry.textContent = t("loadErrorRetry");
+          retry.addEventListener("click", () => {
+            if (document.activeElement === retry) focusSort() || focusEl(searchBox);
+            failed--;
+            search(name, row);
+          }, { once: true });
+          const message = document.createElement("div");
+          message.className = "loading";
+          message.append(retry);
+          row.replaceChildren(message);
+        }
+        if (gridEl.querySelector(".spinner")) return; // the other one is not done
+        if (!gridEl.children.length) renderCards([]);
+        setStatus(describe(), failed || !lists.length ? "error" : "success");
+      };
+      for (const name of Object.keys(searches)) {
+        const section = document.createElement("section");
+        section.className = "results";
+        const title = document.createElement("h2");
+        title.textContent = SOURCE_NAMES[name];
+        const row = document.createElement("div");
+        row.className = "row";
+        row.classList.toggle("wide", name === "animeSama");
+        row.addEventListener("scroll", loadMoreIfNeeded);
+        // The wheel of a mouse moves along the row, unless the rows need it to be seen
+        row.addEventListener("wheel", (e) => {
+          if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || gridEl.scrollHeight > gridEl.clientHeight + 1) return;
+          e.preventDefault();
+          row.scrollLeft += e.deltaY;
+        });
+        section.append(title, row);
+        gridEl.appendChild(section);
+        search(name, row);
       }
     }
 

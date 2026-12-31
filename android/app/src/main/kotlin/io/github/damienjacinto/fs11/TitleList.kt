@@ -15,8 +15,8 @@ import kotlinx.coroutines.withContext
 class TitleList(
     private val label: String,
     private val scope: CoroutineScope,
-    private val currentSite: CurrentSite,
-    private val fetch: Site.(page: Int) -> TitlePage,
+    private val source: CatalogSource,
+    private val fetch: Catalog.(page: Int) -> TitlePage,
 ) {
     var titles by mutableStateOf(emptyList<Title>())
         private set
@@ -35,7 +35,7 @@ class TitleList(
         loading = true
         job = scope.launch {
             try {
-                val site = currentSite.get()
+                val site = source.get()
                 val next = withContext(Dispatchers.IO) { site.fetch(page + 1) }
                 page++
                 Log.i(TAG, "$label page $page: ${next.titles.size} titles, more=${next.hasMore}")
@@ -52,7 +52,7 @@ class TitleList(
 
     fun retry() {
         scope.launch {
-            currentSite.forget()
+            source.forget()
             failed = false
             loadMore()
         }

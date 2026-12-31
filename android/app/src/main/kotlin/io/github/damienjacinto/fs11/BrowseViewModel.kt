@@ -16,7 +16,6 @@ import kotlinx.coroutines.launch
 
 class BrowseViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as Fs11App
-    private val currentSite get() = app.currentSite // of this side
     private val settings get() = app.settings // of the current profile
     private val orders = mutableStateMapOf<Category, Order>()
     private val filters = mutableStateMapOf<Category, Filter>()
@@ -29,16 +28,21 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
         val order = order(category)
         val filter = filter(category)
         val label = listOfNotNull(category, filter).joinToString(" ")
-        return TitleList("$label by $order", viewModelScope, currentSite) { page -> titles(category, filter, order, page) }
+        return TitleList("$label by $order", viewModelScope, catalog(category)) { page -> titles(category, filter, order, page) }
     }
 
+    private fun catalog(category: Category) = app.catalog(category == Category.ANIME_SAMA)
+
     fun list(category: Category): TitleList = lists.getValue(category)
+
+    /** The sources of anime are in the same tab: they have the same order and filter. */
+    private fun together(category: Category) = if (category.isAnime) ANIME_SOURCES else listOf(category)
 
     /** How this list is sorted: as chosen for it, until the app is closed, or by default. */
     fun order(category: Category): Order = orders[category] ?: settings.defaultOrder
 
     fun sort(category: Category, order: Order) {
-        orders[category] = order
+        for (each in together(category)) orders[each] = order
         reload(category)
     }
 
@@ -46,13 +50,13 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
     fun filter(category: Category): Filter? = filters[category]
 
     fun filter(category: Category, filter: Filter?) {
-        if (filter == null) filters.remove(category) else filters[category] = filter
+        for (each in together(category)) if (filter == null) filters.remove(each) else filters[each] = filter
         reload(category)
     }
 
     private fun reload(category: Category) {
-        list(category).cancel()
-        lists = lists + (category to newList(category))
+        for (each in together(category)) list(each).cancel()
+        lists = lists + together(category).associateWith(::newList)
     }
 
     /** Sort every list this way, now and when the app starts. */
@@ -89,16 +93,19 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
 
     val query = TextFieldState()
 
-    /** Null until there is something to search for. */
-    var results by mutableStateOf<TitleList?>(null)
+    /**
+     * Null until there is something to search for. The anime have one list for
+     * each source that is on.
+     */
+    var results by mutableStateOf<Map<Category, TitleList>?>(null)
         private set
-    private var searched = ""
+    private var searched: Any? = null // what the results are for
 
     init {
         showSide()
         // Search once the user stops typing
         viewModelScope.launch {
-            snapshotFlow { query.text.toString() }.collectLatest {
+            snapshotFlow { query.text.toString() to settings.sources }.collectLatest {
                 delay(TYPING_PAUSE)
                 search()
             }
@@ -108,20 +115,24 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
     /** Search for [query] now. */
     fun search() {
         val wanted = query.text.trim().toString()
-        if (wanted == searched) return
-        searched = wanted
-        results?.cancel()
+        val sources = if (app.isAnime) settings.sources else listOf(Category.FILMS)
+        val search = wanted to sources
+        if (search == searched) return
+        searched = search
+        results?.values?.forEach(TitleList::cancel)
         results = if (wanted.length < MIN_LENGTH) null else {
-            TitleList("Search", viewModelScope, currentSite) { page -> search(wanted, page) }.also { it.loadMore() }
+            sources.associateWith { source ->
+                TitleList("Search $source", viewModelScope, catalog(source)) { page -> search(wanted, page) }.also { it.loadMore() }
+            }
         }
     }
 
     /** Start over: the site is at another address. */
     fun reload() {
         reloadLists()
-        results?.cancel()
+        results?.values?.forEach(TitleList::cancel)
         results = null
-        searched = ""
+        searched = null
         search()
     }
 

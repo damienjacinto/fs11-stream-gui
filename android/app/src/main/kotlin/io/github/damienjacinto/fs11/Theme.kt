@@ -92,5 +92,11 @@ internal fun Context.displayName(name: String): String {
     return name.replaceRange(match.range, getString(R.string.season, match.groupValues[1]))
 }
 
+/** "Episode 5", or the name that the site gives it, which can be another number. */
+internal fun Context.episodeName(episode: Episode): String {
+    val label = episode.label ?: episode.number.toString()
+    return if (label.first().isDigit()) getString(R.string.episode, label) else label
+}
+
 @Composable
 internal fun displayName(name: String): String = LocalContext.current.displayName(name)

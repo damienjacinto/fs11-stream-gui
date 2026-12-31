@@ -10,29 +10,41 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 
-/** A film, or one season of a series. */
-data class Title(val id: String, val name: String, val poster: String?, val isSeries: Boolean) {
-    /** The number of the season, if the name has one. */
-    val season: Int? get() = SEASON.find(name)?.groupValues?.get(1)?.toIntOrNull()
+/**
+ * A film, or one season of a series. The lists of [AnimeSama] have whole anime,
+ * and [part] is what it calls each season, at the end of the name.
+ */
+data class Title(val id: String, val name: String, val poster: String?, val isSeries: Boolean, val part: String? = null) {
+    val isAnimeSama: Boolean get() = id.startsWith(ANIME_SAMA_ID)
+    val isWholeAnime: Boolean get() = isAnimeSama && '/' !in id
+
+    /** The number of the season, if the name has one or, on Anime-Sama, its address. */
+    val season: Int? get() = (if (isAnimeSama) SEASON_PATH.find(id) else SEASON.find(name))?.groupValues?.get(1)?.toIntOrNull()
 
     /** The same for all the seasons of a series, which the site only links by their names. */
-    val seriesKey: String get() = seriesName?.lowercase() ?: id
+    val seriesKey: String get() = if (isAnimeSama) id.substringBefore('/') else seriesName?.lowercase() ?: id
 
     /** Without the season, or null if the name has none. */
     val seriesName: String?
         get() {
+            if (part != null) return name.removeSuffix(" - $part")
             val start = SEASON.find(name)?.range?.first?.takeIf { isSeries } ?: return null
             return name.take(start).trimEnd(' ', '-', '–', '/', ':').ifEmpty { null }
         }
 }
 
+internal const val ANIME_SAMA_ID = "as:"
+private val SEASON_PATH = Regex("""/saison(\d+)(?:-\d+)?$""")
 internal val SEASON = Regex("""\bsaison\s+(\d+)""", RegexOption.IGNORE_CASE)
 
 /** One page of a list, and whether another one follows. */
 data class TitlePage(val titles: List<Title>, val hasMore: Boolean)
 
-/** An episode in one version. [name] is empty if it only has a number. */
-data class Episode(val number: Int, val name: String, val embeds: Map<Provider, String>)
+/**
+ * An episode in one version. [name] is empty if it only has a number, and [label]
+ * is what the site calls it when it is not its number in the season.
+ */
+data class Episode(val number: Int, val name: String, val embeds: Map<Provider, String>, val label: String? = null)
 
 /** What the page of a title says about it, in French. What it does not say is empty. */
 data class Details(
@@ -58,6 +70,9 @@ enum class Category(val slug: String, val isSeries: Boolean, val isAnime: Boolea
 
     /** By season. The few films among them are the same for the site, with one episode. */
     ANIME("manga-streaming-1", true, isAnime = true),
+
+    /** The other source of anime. */
+    ANIME_SAMA("", true, isAnime = true),
 }
 
 /** What a list can be limited to. The site only takes one at a time. */
@@ -66,45 +81,50 @@ sealed interface Filter
 /**
  * The genres of the sites' menus, with the names of their lists; null if there is
  * none. For the anime, it is the longest of the lists of a genre and of a tag, as
- * "field/value".
+ * "field/value". Anime-Sama has names for them.
  */
-enum class Genre(private val films: String?, private val series: String?, private val anime: String? = null) : Filter {
-    ACTION("actions", "action-serie-", "manga_genre/Action"),
-    ADVENTURE("aventures", "aventure-series-", "tagz/adventure"),
+enum class Genre(
+    private val films: String?,
+    private val series: String?,
+    private val anime: String? = null,
+    private val animeSama: String? = null,
+) : Filter {
+    ACTION("actions", "action-serie-", "manga_genre/Action", "Action"),
+    ADVENTURE("aventures", "aventure-series-", "tagz/adventure", "Aventure"),
     ANIMATION("animations", "animation-serie-"),
     BIOPIC("biopics", "serie-biopic-"),
-    COMEDY("comedies", "comedie-serie-", "manga_genre/Comédie"),
-    CRIME("policiers", "policier-series-", "manga_genre/Crime"),
+    COMEDY("comedies", "comedie-serie-", "manga_genre/Comédie", "Comédie"),
+    CRIME("policiers", "policier-series-", "manga_genre/Crime", "Crime"),
     DOCUMENTARY("documentaires", "documentaire-serie-"),
-    DRAMA("drames", "drame-serie-", "manga_genre/Drame"),
+    DRAMA("drames", "drame-serie-", "manga_genre/Drame", "Drame"),
     FAMILY("familles", "familles-series-"),
-    FANTASY("fantastiques", "fantastique-series-", "tagz/fantasy"),
-    HISTORICAL("historiques", "serie-historiques-", "tagz/historical"),
-    HORROR("epouvante-horreurs", "horreur-serie-", "tagz/horror"),
-    ISEKAI(null, null, "tagz/isekai"),
+    FANTASY("fantastiques", "fantastique-series-", "tagz/fantasy", "Fantasy"),
+    HISTORICAL("historiques", "serie-historiques-", "tagz/historical", "Historique"),
+    HORROR("epouvante-horreurs", "horreur-serie-", "tagz/horror", "Horreur"),
+    ISEKAI(null, null, "tagz/isekai", "Isekai"),
     K_DRAMA(null, "k-drama-"),
     LEGAL(null, "judiciare-series-"),
     LIVE_SHOWS("spectacle", null),
-    MAGIC(null, null, "tagz/magic"),
-    MARTIAL_ARTS("art-martiaux", null, "tagz/martial arts"),
-    MECHA(null, null, "tagz/mecha"),
+    MAGIC(null, null, "tagz/magic", "Magie"),
+    MARTIAL_ARTS("art-martiaux", null, "tagz/martial arts", "Arts martiaux"),
+    MECHA(null, null, "tagz/mecha", "Mechas"),
     MEDICAL(null, "medical-series-"),
-    MUSIC(null, null, "tagz/music"),
-    MYSTERY(null, null, "manga_genre/Mystère"),
-    PSYCHOLOGICAL(null, null, "tagz/psychological"),
+    MUSIC(null, null, "tagz/music", "Musique"),
+    MYSTERY(null, null, "manga_genre/Mystère", "Mystère"),
+    PSYCHOLOGICAL(null, null, "tagz/psychological", "Psychologique"),
     REALITY_TV(null, "streaming-tv-realits"),
-    ROMANCE("romances", "romance-series-", "tagz/romance"),
-    SCHOOL(null, null, "tagz/school"),
-    SCIENCE_FICTION("science-fictions", "science-fiction-series-", "manga_genre/Science-Fiction"),
-    SEINEN(null, null, "tagz/seinen"),
-    SHOUJO(null, null, "tagz/shoujo"),
-    SHOUNEN(null, null, "tagz/shounen"),
-    SLICE_OF_LIFE(null, null, "tagz/slice of life"),
-    SPORTS(null, null, "tagz/sports"),
+    ROMANCE("romances", "romance-series-", "tagz/romance", "Romance"),
+    SCHOOL(null, null, "tagz/school", "Ecole"),
+    SCIENCE_FICTION("science-fictions", "science-fiction-series-", "manga_genre/Science-Fiction", "Science-fiction"),
+    SEINEN(null, null, "tagz/seinen", "Seinen"),
+    SHOUJO(null, null, "tagz/shoujo", "Shôjo"),
+    SHOUNEN(null, null, "tagz/shounen", "Shônen"),
+    SLICE_OF_LIFE(null, null, "tagz/slice of life", "Slice of Life"),
+    SPORTS(null, null, "tagz/sports", "Sport"),
     SPY("espionnages", null),
-    SUPERNATURAL(null, null, "tagz/supernatural"),
-    THRILLER("thrillers", "thriller-series-", "manga_genre/Thriller"),
-    WAR("guerres", null, "tagz/war"),
+    SUPERNATURAL(null, null, "tagz/supernatural", "Surnaturel"),
+    THRILLER("thrillers", "thriller-series-", "manga_genre/Thriller", "Thriller"),
+    WAR("guerres", null, "tagz/war", "Guerre"),
     WESTERN("westerns", "western-series-"),
     ;
 
@@ -112,6 +132,7 @@ enum class Genre(private val films: String?, private val series: String?, privat
         Category.FILMS -> films
         Category.SERIES -> series
         Category.ANIME -> anime
+        Category.ANIME_SAMA -> animeSama
     }
 }
 
@@ -154,11 +175,10 @@ enum class Order(val field: String, val direction: String) {
 }
 
 /** The pages and the API of one of the sites, on the given [domain]. */
-class Site(private val domain: String, private val http: Http, private val isAnime: Boolean = false) {
-    val origin get() = "https://$domain/"
+class Site(private val domain: String, private val http: Http, private val isAnime: Boolean = false) : Catalog {
+    override val origin get() = "https://$domain/"
 
-    /** One page of a list; the first one is number 1. */
-    fun titles(category: Category, filter: Filter?, order: Order, page: Int): TitlePage {
+    override fun titles(category: Category, filter: Filter?, order: Order, page: Int): TitlePage {
         val start = if (page > 1) "cstart=$page&" else ""
         val slug = (filter as? Genre)?.slug(category) ?: category.slug
         // The field and the value of the filters that are not categories for the site
@@ -192,7 +212,7 @@ class Site(private val domain: String, private val http: Http, private val isAni
     }
 
     /** The details of a film or a season. */
-    fun details(id: String): Details {
+    override fun details(id: String): Details {
         val page = Jsoup.parse(http.get("${origin}index.php?newsid=$id", origin))
         val facts = page.selectFirst(".facts") ?: throw IOException("No details on the page of $id")
         fun fact(name: String) = clean(facts.selectFirst(".$name")?.text().orEmpty()).trim('-', ' ')
@@ -227,8 +247,7 @@ class Site(private val domain: String, private val http: Http, private val isAni
         }
     }
 
-    /** The episodes of a season that can be played, by version, in order. */
-    fun episodes(id: String): Map<Version, List<Episode>> {
+    override fun episodes(id: String): Map<Version, List<Episode>> {
         val json = json(if (isAnime) "engine/ajax/manga_episodes_api.php?id=$id" else "ep-data.php?id=$id", ::JSONObject)
         val info = json.optJSONObject("info")
         return Version.entries.associateWith { version ->
@@ -249,7 +268,7 @@ class Site(private val domain: String, private val http: Http, private val isAni
      * Every season of a series, [title] included, in order. The site has one
      * entry for each; they share a tag, found with the first request.
      */
-    fun seasons(title: Title): List<Title> {
+    override fun seasons(title: Title): List<Title> {
         if (isAnime) return animeSeasons(title)
         val meta = json("engine/ajax/film_api.php?id=${title.id}", ::JSONObject).optJSONObject("meta")
         val tag = meta?.optString("tagz").orEmpty()
@@ -293,23 +312,13 @@ class Site(private val domain: String, private val http: Http, private val isAni
         )
     }
 
-    /**
-     * What follows an episode: the next one of its [season] or, after the last
-     * one, the first of the next season. Only in the same [version], and never
-     * past an episode or a season that is missing.
-     */
-    fun next(season: Title, version: Version, episode: Int): Pair<Title, Int>? {
-        val episodes = episodes(season.id)
-        if (episodes[version].orEmpty().any { it.number == episode + 1 }) return season to episode + 1
-        if (episodes.values.flatten().any { it.number > episode }) return null
+    override fun seasonAfter(season: Title): Title? {
         val number = season.season ?: return null
-        val nextSeason = seasons(season).find { it.season == number + 1 } ?: return null
-        val first = episodes(nextSeason.id)[version]?.firstOrNull() ?: return null
-        return nextSeason to first.number
+        return seasons(season).find { it.season == number + 1 }
     }
 
     /** One page of search results; a series gives one title for each season. */
-    fun search(query: String, page: Int): TitlePage {
+    override fun search(query: String, page: Int): TitlePage {
         val html = http.request(
             "${origin}engine/ajax/search.php", origin, mapOf("query" to query, "page" to page.toString()),
         )
