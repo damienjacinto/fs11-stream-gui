@@ -2,6 +2,7 @@ package io.github.damienjacinto.fs11
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,10 +39,16 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -182,18 +190,80 @@ private fun FavoritesPage(first: Modifier, onReset: () -> Unit) {
 private fun DisplayPage(first: Modifier, onDefaultOrder: (Order) -> Unit) {
     val settings = LocalContext.current.settings
     val automatic = stringResource(R.string.automatic)
-    val orders = Order.entries.associateWith { stringResource(it.label) }
     val days = Watching.DAYS.associateWith { pluralStringResource(R.plurals.days, it, it) }
     Setting(R.string.language) {
         Choice(Language.entries, settings.language, label = { it.label ?: automatic }, onSelect = settings::choose, modifier = first)
     }
-    Setting(R.string.default_order) {
-        Choice(Order.entries, settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
-    }
     val isAnime = LocalContext.current.isAnime
+    val orders = Order.of(isAnime).associateWith { stringResource(it.label) }
+    Setting(R.string.theme) {
+        ThemeChoice(AppTheme.of(isAnime), settings.theme, onSelect = settings::choose)
+    }
+    Setting(R.string.default_order) {
+        Choice(Order.of(isAnime), settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
+    }
     Setting(if (isAnime) R.string.info_anime else R.string.info, R.string.info_hint) { OnOff(settings.showInfo, settings::chooseInfo) }
     Setting(R.string.watching, if (isAnime) R.string.watching_hint_anime else R.string.watching_hint) {
         Choice(Watching.DAYS, settings.watchingDays, label = days::getValue, onSelect = settings::chooseWatchingDays)
+    }
+}
+
+/** The themes, each one shown as a small picture of the app in its colors. */
+@Composable
+private fun ThemeChoice(themes: List<AppTheme>, selected: AppTheme, onSelect: (AppTheme) -> Unit) {
+    val current = remember { FocusRequester() }
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        // Coming from another row, go to the theme selected
+        Modifier.focusRestorer(current).focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        for (theme in themes) {
+            val isSelected = theme == selected
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val name = stringResource(theme.label)
+                Card(
+                    onClick = { if (!isSelected) onSelect(theme) },
+                    modifier = Modifier
+                        .semantics {
+                            contentDescription = name
+                            this.selected = isSelected
+                        }
+                        .then(if (isSelected) Modifier.focusRequester(current) else Modifier),
+                    shape = CardDefaults.shape(shape),
+                    border = CardDefaults.border(
+                        border = Border(BorderStroke(if (isSelected) 3.dp else 1.dp, if (isSelected) colors.primary else colors.surfaceVariant), shape = shape),
+                        focusedBorder = Border(BorderStroke(3.dp, colors.border), shape = shape),
+                    ),
+                    scale = CardDefaults.scale(focusedScale = 1.05f),
+                ) { MiniApp(theme) }
+                Text(
+                    if (isSelected) "✓ $name" else name,
+                    color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+    }
+}
+
+/** The app as it looks with a theme: its name, the categories and the posters. */
+@Composable
+private fun MiniApp(theme: AppTheme) = Canvas(Modifier.size(112.dp, 70.dp)) {
+    val unit = size.width / 128
+    val round = CornerRadius(2 * unit)
+    fun block(color: Color, x: Float, y: Float, width: Float, height: Float) =
+        drawRoundRect(color, Offset(x * unit, y * unit), Size(width * unit, height * unit), round)
+    drawRect(theme.background)
+    block(theme.accent, 8f, 8f, 22f, 6f)
+    block(theme.accent, 36f, 6f, 18f, 10f)
+    for (i in 0..2) block(theme.muted.copy(alpha = 0.5f), 60f + 20 * i, 9f, 14f, 4f)
+    for (row in 0..1) for (column in 0..4) {
+        val x = 8f + 23 * column
+        val y = 22f + 28 * row
+        block(theme.surface, x, y, 20f, 24f)
+        block(theme.line, x, y, 20f, 17f)
     }
 }
 

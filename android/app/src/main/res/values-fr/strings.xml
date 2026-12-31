@@ -8,7 +8,6 @@
     <string name="newest">Nouveautés</string>
     <string name="top_rated">Mieux notés</string>
     <string name="most_watched">Plus regardés</string>
-    <string name="a_to_z">A à Z</string>
     <string name="genre">Genre</string>
     <string name="genre_chosen">Genre : %1$s ▾</string>
     <string name="genre_isekai">Isekai</string>
@@ -99,6 +98,16 @@
     <string name="audio_french">Français</string>
     <string name="audio_original">Version originale</string>
     <string name="audio_hint">Pour les films, si elle existe. Pour les séries, choisissez VF ou VOSTFR au-dessus des épisodes.</string>
+    <string name="theme">Thème</string>
+    <string name="theme_midnight">Minuit</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_slate">Ardoise</string>
+    <string name="theme_sand">Sable</string>
+    <string name="theme_jade">Jade</string>
+    <string name="theme_sakura">Sakura</string>
+    <string name="theme_lavender">Lavande</string>
+    <string name="theme_sage">Sauge</string>
+    <string name="theme_charcoal">Charbon</string>
     <string name="default_order">Ordre par défaut</string>
     <string name="info">Infos des films et séries</string>
     <string name="info_anime">Infos des animes</string>
@@ -110,7 +119,7 @@
     <string name="cast">Avec : %1$s</string>
     <string name="first_player">Premier lecteur</string>
     <string name="backup">Secours automatique</string>
-    <string name="backup_hint">Essaie l\'autre lecteur quand l\'un ne fonctionne pas.</string>
+    <string name="backup_hint">Essaie les autres lecteurs quand l\'un ne fonctionne pas.</string>
     <string name="site_address">Adresse du site</string>
     <string name="check_address">Vérifier</string>
     <string name="checking">Vérification…</string>

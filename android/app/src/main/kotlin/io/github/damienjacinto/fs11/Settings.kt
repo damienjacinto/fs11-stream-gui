@@ -16,9 +16,14 @@ enum class Language(val tag: String?, val label: String?) {
     FRENCH("fr", "Français"),
 }
 
-/** What the user chose on the settings screen, for one side of the app, which has these [players]. */
-class Settings(private val saved: SharedPreferences, players: List<Provider>) {
+/** What the user chose on the settings screen, for one side of the app, [isAnime] being which one. */
+class Settings(private val saved: SharedPreferences, isAnime: Boolean) {
+    private val players = Provider.of(isAnime)
+
     var language by mutableStateOf(read(LANGUAGE, Language.AUTOMATIC))
+        private set
+
+    var theme by mutableStateOf(themeIn(saved, isAnime))
         private set
 
     /** The sound of the films. */
@@ -26,7 +31,7 @@ class Settings(private val saved: SharedPreferences, players: List<Provider>) {
         private set
 
     /** How the lists are sorted until the user chooses otherwise. */
-    var defaultOrder by mutableStateOf(read(DEFAULT_ORDER, Order.NEWEST))
+    var defaultOrder by mutableStateOf(read(DEFAULT_ORDER, Order.NEWEST).takeIf { it in Order.of(isAnime) } ?: Order.NEWEST)
         private set
 
     /** The player to try first. */
@@ -48,6 +53,11 @@ class Settings(private val saved: SharedPreferences, players: List<Provider>) {
     fun choose(value: Language) {
         language = value
         saved.edit { putString(LANGUAGE, value.name) }
+    }
+
+    fun choose(value: AppTheme) {
+        theme = value
+        saved.edit { putString(THEME, value.name) }
     }
 
     fun choose(value: Audio) {
@@ -86,15 +96,22 @@ class Settings(private val saved: SharedPreferences, players: List<Provider>) {
     }
 
     companion object {
+        /** The theme that these settings have for a side of the app. */
+        fun themeIn(saved: SharedPreferences, isAnime: Boolean): AppTheme {
+            val name = saved.getString(THEME, null)
+            return AppTheme.of(isAnime).run { find { it.name == name } ?: first() }
+        }
+
         /** For a new profile, or for the anime side of one, to start with. */
         fun copy(from: SharedPreferences, to: SharedPreferences) = to.edit {
-            for (key in listOf(LANGUAGE, AUDIO, DEFAULT_ORDER, FIRST_PLAYER)) from.getString(key, null)?.let { putString(key, it) }
+            for (key in listOf(LANGUAGE, THEME, AUDIO, DEFAULT_ORDER, FIRST_PLAYER)) from.getString(key, null)?.let { putString(key, it) }
             putBoolean(BACKUP, from.getBoolean(BACKUP, true))
             putBoolean(SHOW_INFO, from.getBoolean(SHOW_INFO, false))
             putInt(WATCHING_DAYS, from.getInt(WATCHING_DAYS, Watching.DEFAULT_DAYS))
         }
 
         private const val LANGUAGE = "language"
+        private const val THEME = "theme"
         private const val AUDIO = "audio"
         private const val DEFAULT_ORDER = "default_order"
         private const val FIRST_PLAYER = "first_player"

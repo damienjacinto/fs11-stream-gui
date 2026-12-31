@@ -12,6 +12,9 @@ fun interface Http {
 
     /** The address that [url] redirects to. */
     fun follow(url: String): String = url
+
+    /** The answer to [body], a JSON text. */
+    fun postJson(url: String, referer: String, body: String): String = throw IOException("Not available")
 }
 
 fun Http.get(url: String, referer: String) = request(url, referer, null)
@@ -30,6 +33,15 @@ object WebHttp : Http {
             connection.doOutput = true // makes it a POST
             connection.outputStream.use { it.write(body.toByteArray()) }
         }
+        checkAnswer(connection)
+        connection.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    override fun postJson(url: String, referer: String, body: String): String = connect(url) { connection ->
+        connection.setRequestProperty("Referer", referer)
+        connection.setRequestProperty("Content-Type", "application/json")
+        connection.doOutput = true // makes it a POST
+        connection.outputStream.use { it.write(body.toByteArray()) }
         checkAnswer(connection)
         connection.inputStream.bufferedReader().use { it.readText() }
     }

@@ -11,7 +11,7 @@ const WORKED = 30000; // ms, long enough to trust a player again after an error
 const SAVE_EVERY = 10; // seconds
 const NEXT_AFTER = 10; // seconds to cancel the next episode
 const NEXT_TIMEOUT = 15000; // ms to find it
-const NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid" };
+const NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid", voe: "VOE", filmoon: "Filemoon" };
 
 let film; // { title, language, order, from, isTv, isFavorite … }
 let source = null; // the video being played, and its player
@@ -698,6 +698,7 @@ function showFilm() {
 // --- Start -------------------------------------------------------------------
 (async () => {
   film = await window.app.film();
+  applyTheme(film.theme, film.isAnime);
   position = film.from;
   document.documentElement.lang = film.language;
   document.documentElement.classList.toggle("tv", film.isTv);

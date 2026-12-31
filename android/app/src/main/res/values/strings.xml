@@ -13,7 +13,6 @@
     <string name="newest">Newest</string>
     <string name="top_rated">Top rated</string>
     <string name="most_watched">Most watched</string>
-    <string name="a_to_z">A to Z</string>
     <string name="genre">Genre</string>
     <string name="genre_chosen">Genre: %1$s ▾</string>
     <string name="genre_isekai">Isekai</string>
@@ -103,6 +102,16 @@
     <string name="audio_french">French</string>
     <string name="audio_original">Original version</string>
     <string name="audio_hint">For films, when they have it. For series, choose VF or VOSTFR above the episodes.</string>
+    <string name="theme">Theme</string>
+    <string name="theme_midnight">Midnight</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_slate">Slate</string>
+    <string name="theme_sand">Sand</string>
+    <string name="theme_jade">Jade</string>
+    <string name="theme_sakura">Sakura</string>
+    <string name="theme_lavender">Lavender</string>
+    <string name="theme_sage">Sage</string>
+    <string name="theme_charcoal">Charcoal</string>
     <string name="default_order">Default order</string>
     <string name="info">Film and series info</string>
     <string name="info_anime">Anime info</string>
@@ -114,7 +123,7 @@
     <string name="cast">Cast: %1$s</string>
     <string name="first_player">First player</string>
     <string name="backup">Automatic backup</string>
-    <string name="backup_hint">Tries the other player when one does not work.</string>
+    <string name="backup_hint">Tries the other players when one does not work.</string>
     <string name="site_address">Site address</string>
     <string name="check_address">Check again</string>
     <string name="checking">Checking…</string>

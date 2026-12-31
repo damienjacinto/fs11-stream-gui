@@ -255,7 +255,7 @@ async function openVideo({ player, master, referer, signature, audio, isAnime },
       else if (kind === "subtitles" && req.socket.localAddress === "127.0.0.1") await sendSubtitles(parseInt(name, 10), res);
       else if (kind === "subtitles") send("text/vtt", await once(name, () => subtitleFile(parseInt(name, 10))));
       else if (kind === "list") send(PLAYLIST, await mediaList(url, origin));
-      else send("video/mp2t", await store.get(url));
+      else send(/\.(mp4|m4s)$/.test(new URL(url).pathname) ? "video/mp4" : "video/mp2t", await store.get(url));
     } catch (err) {
       if (err.name !== "AbortError") log("ERROR", `${player}, ${kind}: ${err.message}`);
       if (!res.headersSent) res.writeHead(502).end();
@@ -299,14 +299,16 @@ async function openVideo({ player, master, referer, signature, audio, isAnime },
     firstSubtitle: subtitles.indexOf(firstSubtitle), // or -1 for none
     quality: best.RESOLUTION,
     // Let the TV at `device` read the video, and nothing else, at the address `ip`
-    // of this computer. Resolves to the addresses to give it.
+    // of this computer. Resolves to the addresses to give it,
+    // and to `isMp4`, whether its pieces are MP4 files.
     async share(ip, device) {
       this.unshare();
       shared = await listen((req, res) => {
         if (req.socket.remoteAddress === device) answer(req, res);
         else req.socket.destroy();
       }, ip);
-      return addresses(shared.base);
+      const isMp4 = (await mediaList(sign(best.uri, master), shared.base)).includes("#EXT-X-MAP");
+      return { ...addresses(shared.base), isMp4 };
     },
     unshare() {
       if (shared) stop(shared);

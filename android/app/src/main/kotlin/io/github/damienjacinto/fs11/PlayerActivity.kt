@@ -3,6 +3,10 @@ package io.github.damienjacinto.fs11
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -11,10 +15,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageButton
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.isVisible
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -92,6 +98,7 @@ class PlayerActivity : ComponentActivity() {
         messageView = findViewById(R.id.message)
         timeView = findViewById(R.id.time)
         nextView = findViewById(R.id.next)
+        showTheme()
         findViewById<View>(R.id.next_cancel).setOnClickListener { finish() }
         // Without a previous video, that button goes back to the beginning
         playerView.setShowNextButton(false)
@@ -186,6 +193,29 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /** The colors of the theme on what is shown over the video. */
+    private fun showTheme() {
+        val theme = settings.theme
+        timeView.setBackgroundColor(theme.surface.copy(alpha = 0.8f).toArgb())
+        nextView.setBackgroundColor(theme.surface.copy(alpha = 0.94f).toArgb())
+        findViewById<TextView>(R.id.next_time).setTextColor(theme.muted.toArgb())
+        val focused = intArrayOf(android.R.attr.state_focused)
+        fun shape(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 8 * resources.displayMetrics.density
+        }
+        for (id in listOf(R.id.next_play, R.id.next_cancel)) {
+            val button = findViewById<Button>(id)
+            button.setTextColor(ColorStateList(arrayOf(focused, intArrayOf()), intArrayOf(theme.onAccent.toArgb(), Color.WHITE)))
+            button.background = StateListDrawable().apply {
+                addState(focused, shape(theme.accent.toArgb()).apply { setStroke((2 * resources.displayMetrics.density).toInt(), Color.WHITE) })
+                addState(intArrayOf(), shape(theme.line.toArgb()))
+            }
+        }
+        val waiting = playerView.findViewById<ProgressBar>(androidx.media3.ui.R.id.exo_buffering)
+        waiting?.indeterminateTintList = ColorStateList.valueOf(theme.accent.toArgb())
+    }
+
     private fun showTime(text: String) {
         timeView.text = text
         timeView.isVisible = true
@@ -229,7 +259,7 @@ class PlayerActivity : ComponentActivity() {
             val (provider, embed) = sources.first()
             val stream = try {
                 withContext(Dispatchers.IO) {
-                    provider.findPlaylist(WebHttp.get(embed, site.origin))?.let { Stream(it, embed) }
+                    provider.findStream(embed, site.origin, WebHttp)
                 }
             } catch (e: CancellationException) {
                 throw e
