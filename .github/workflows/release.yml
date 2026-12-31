@@ -54,6 +54,9 @@ jobs:
           path: ${{ matrix.package_path }}
           if-no-files-found: error
 
+  android-test:
+    uses: ./.github/workflows/android-test.yml
+
   android:
     runs-on: ubuntu-latest
 
@@ -71,9 +74,6 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-
-      - name: Test
-        run: ./gradlew testDebugUnitTest lintDebug
 
       # An update must be signed with the same key as the version installed:
       # scripts/android-key.sh creates it and stores it in these secrets
@@ -105,7 +105,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [build, android]
+    needs: [build, android-test, android]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
 
