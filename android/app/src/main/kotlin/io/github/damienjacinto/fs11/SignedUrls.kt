@@ -6,8 +6,9 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 
 /**
- * Vidzy signs the address of its main playlist only (?s=TOKEN&e=EXPIRY), yet
- * refuses any other request without that signature. This adds it to them.
+ * Vidzy signs the address of its main playlist only (?s=TOKEN&e=EXPIRY&i=…), yet
+ * refuses any other request without that signature. This adds it to them: all
+ * that the address has, since Vidzy adds to it at times.
  */
 @UnstableApi
 class SignedUrls(playlist: String) : ResolvingDataSource.Resolver {
@@ -17,7 +18,7 @@ class SignedUrls(playlist: String) : ResolvingDataSource.Resolver {
     init {
         val uri = Uri.parse(playlist)
         host = uri.host
-        signature = listOf("s", "e").mapNotNull { key -> uri.getQueryParameter(key)?.let { key to it } }.toMap()
+        signature = uri.queryParameterNames.mapNotNull { key -> uri.getQueryParameter(key)?.let { key to it } }.toMap()
     }
 
     override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {

@@ -25,7 +25,6 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_margin="48dp"
-        android:background="#CC16213E"
         android:paddingHorizontal="20dp"
         android:paddingVertical="10dp"
         android:textColor="#EEEEEE"
@@ -37,7 +36,6 @@
         android:layout_width="460dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="#F016213E"
         android:gravity="center_horizontal"
         android:orientation="vertical"
         android:padding="24dp"
@@ -63,7 +61,6 @@
             android:id="@+id/next_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#99BBBB"
             android:textSize="16sp" />
 
         <LinearLayout

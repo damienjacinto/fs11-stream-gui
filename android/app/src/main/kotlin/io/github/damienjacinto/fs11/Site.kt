@@ -145,8 +145,12 @@ enum class Country(val language: String) : Filter {
 enum class Order(val field: String, val direction: String) {
     NEWEST("date", "desc"),
     TOP_RATED("rating", "desc"),
-    MOST_WATCHED("news_read", "desc"),
-    A_TO_Z("title", "asc"),
+    MOST_WATCHED("news_read", "desc");
+
+    companion object {
+        /** Those of a side of the app: the anime are not sorted by how watched they are. */
+        fun of(isAnime: Boolean) = if (isAnime) entries - MOST_WATCHED else entries
+    }
 }
 
 /** The pages and the API of one of the sites, on the given [domain]. */
@@ -216,8 +220,8 @@ class Site(private val domain: String, private val http: Http, private val isAni
      */
     fun filmEmbeds(id: String, audio: Audio = Audio.FRENCH): Map<Provider, String> {
         val players = json("engine/ajax/film_api.php?id=$id", ::JSONObject).optJSONObject("players")
-        return embeds { provider ->
-            val versions = players?.optJSONObject(provider.id)
+        return embeds { player ->
+            val versions = players?.optJSONObject(player)
             val original = versions?.optString(Version.VOSTFR.id).orEmpty().takeIf { audio == Audio.ORIGINAL }
             original?.ifEmpty { null } ?: versions?.optString("default")
         }
@@ -233,7 +237,7 @@ class Site(private val domain: String, private val http: Http, private val isAni
             episodes.keys().asSequence().mapNotNull { key ->
                 val number = key.toIntOrNull() ?: return@mapNotNull null
                 val players = episodes.optJSONObject(key)
-                val embeds = embeds { players?.optString(it.id) }
+                val embeds = embeds { players?.optString(it) }
                 // Unnamed episodes come as "Épisode N"
                 val name = clean(info?.optJSONObject(key)?.optString("title").orEmpty()).takeUnless(UNNAMED::matches)
                 if (embeds.isEmpty()) null else Episode(number, name.orEmpty(), embeds)
@@ -350,9 +354,11 @@ class Site(private val domain: String, private val http: Http, private val isAni
         }
     }
 
-    /** The embed page on each player that [url] knows, in the order to try them. */
-    private fun embeds(url: (Provider) -> String?): Map<Provider, String> = buildMap {
-        for (provider in Provider.of(isAnime)) url(provider)?.takeIf { it.startsWith("https://") }?.let { put(provider, it) }
+    /** The embed page on each player, in the order to try them; [url] gives it by the player's name on the site. */
+    private fun embeds(url: (String) -> String?): Map<Provider, String> = buildMap {
+        for (provider in Provider.of(isAnime)) {
+            provider.ids.firstNotNullOfOrNull { id -> url(id)?.takeIf { it.startsWith("https://") } }?.let { put(provider, it) }
+        }
     }
 
     private fun posterUrl(source: String?): String? = when {

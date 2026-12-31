@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; media-src http://127.0.0.1:* blob:; connect-src http://127.0.0.1:*">
   <title>FS11 Stream GUI</title>
   <style>
+    /* The colors come from themes.js */
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 14px system-ui, sans-serif; overflow: hidden; }
     body.idle { cursor: none; }
@@ -18,34 +19,34 @@
     }
     body.idle #controls { opacity: 0; pointer-events: none; }
     #title { font-weight: 600; margin-bottom: 0.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #title small { color: #9bb; font-weight: 400; margin-left: 0.5rem; }
-    #volume { width: 5rem; accent-color: #e94560; }
+    #title small { color: var(--muted); font-weight: 400; margin-left: 0.5rem; }
+    #volume { width: 5rem; accent-color: var(--accent); }
     #controls svg { display: block; height: 1.2em; }
-    #tv.active { background: #e94560; }
+    #tv.active { background: var(--accent); color: var(--on-accent); }
     #tvs {
       position: absolute; right: 1rem; bottom: 6.5rem; width: 20rem; max-width: calc(100% - 2rem); padding: 1rem; z-index: 1;
-      background: #16213e; border: 1px solid #0f3460; border-radius: 8px;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
     }
-    #tv-note { margin-top: 0.5rem; color: #9bb; }
+    #tv-note { margin-top: 0.5rem; color: var(--muted); }
     #tv-list button { display: block; width: 100%; margin-top: 0.5rem; text-align: left; }
     #tvs .row { justify-content: flex-end; margin-top: 1rem; }
     #next {
       position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26rem; max-width: calc(100% - 2rem); padding: 1.25rem; z-index: 1;
-      background: #16213e; border: 1px solid #0f3460; border-radius: 8px; text-align: center;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 8px; text-align: center;
     }
     #next-name { margin: 0.5rem 0; font-size: 1.1rem; font-weight: 600; }
-    #next-time { color: #9bb; font-variant-numeric: tabular-nums; }
+    #next-time { color: var(--muted); font-variant-numeric: tabular-nums; }
     #next .row { justify-content: center; margin-top: 1rem; }
-    #next-play { background: #e94560; }
+    #next-play { background: var(--accent); color: var(--on-accent); }
     #mute.off .on, #mute:not(.off) .off { display: none; }
     #favorite.active { color: #ffd166; }
     html.tv { font-size: 24px; }
     html.tv body { font-size: 1rem; }
-    #seek { width: 100%; margin: 0; accent-color: #e94560; }
+    #seek { width: 100%; margin: 0; accent-color: var(--accent); }
     .row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
     .row > span { flex: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
     button, select {
-      background: #0f3460; color: #fff; border: 1px solid transparent; border-radius: 6px; padding: 0.35rem 0.6rem; font: inherit; cursor: pointer;
+      background: var(--line); color: #fff; border: 1px solid transparent; border-radius: 6px; padding: 0.35rem 0.6rem; font: inherit; cursor: pointer;
     }
     select { max-width: 11rem; }
     button { min-width: 2.5rem; }
@@ -96,6 +97,7 @@
     </div>
   </div>
   <script src="messages.js"></script>
+  <script src="themes.js"></script>
   <script src="player.js"></script>
 </body>
 </html>

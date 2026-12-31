@@ -46,13 +46,14 @@ class Fs11App : Application() {
         private val saved = savedSettings(profile)
         private val own = if (isAnime) savedAnime(profile) else saved
         val settings: Settings
+        val otherTheme = Settings.themeIn(if (isAnime) saved else savedAnime(profile), !isAnime)
         val favorites: Favorites
         val watching: Watching
         val progress: Progress
 
         init {
             if (isAnime && own.all.isEmpty()) Settings.copy(saved, own) // to start with
-            settings = Settings(own, Provider.of(isAnime))
+            settings = Settings(own, isAnime)
             favorites = Favorites(own)
             watching = Watching(own)
             progress = Progress(if (isAnime) own else savedProgress(profile))
@@ -103,6 +104,9 @@ private val Context.app get() = applicationContext as Fs11App
 val Context.profiles: Profiles get() = app.profiles
 val Context.isAnime: Boolean get() = app.isAnime
 val Context.settings: Settings get() = app.kept.settings
+
+/** The theme of the other side of the app. */
+val Context.otherTheme: AppTheme get() = app.kept.otherTheme
 val Context.favorites: Favorites get() = app.kept.favorites
 val Context.watching: Watching get() = app.kept.watching
 val Context.currentSite: CurrentSite get() = app.currentSite

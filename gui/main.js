@@ -266,12 +266,13 @@ ipcMain.handle("load-on-tv", async (event, { sound, subtitle, position, isPaused
   const { film, video, tv } = players.get(event.sender.id);
   if (!video || !tv) return false;
   try {
-    const { sounds, subtitles } = await video.share(tv.ip, tv.device.host);
+    const { sounds, subtitles, isMp4 } = await video.share(tv.ip, tv.device.host);
     await tv.session.load({
       url: sounds[sound],
       title: film.title,
       position,
       isPaused,
+      isMp4,
       subtitle,
       subtitles: video.subtitles.map((track, i) => ({ ...track, url: subtitles[i] })),
     });

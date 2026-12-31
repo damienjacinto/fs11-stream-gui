@@ -60,12 +60,12 @@ class SiteTest {
             ""
         })
         site.titles(Category.FILMS, Genre.ACTION, Order.NEWEST, 1)
-        site.titles(Category.SERIES, Genre.ACTION, Order.A_TO_Z, 2)
-        site.titles(Category.FILMS, Genre.LIVE_SHOWS, Order.A_TO_Z, 2)
+        site.titles(Category.SERIES, Genre.ACTION, Order.MOST_WATCHED, 2)
+        site.titles(Category.FILMS, Genre.LIVE_SHOWS, Order.MOST_WATCHED, 2)
         site.titles(Category.FILMS, Country.KOREAN, Order.TOP_RATED, 3)
-        site.titles(Category.ANIME, null, Order.A_TO_Z, 1)
+        site.titles(Category.ANIME, null, Order.TOP_RATED, 1)
         site.titles(Category.ANIME, Genre.MYSTERY, Order.NEWEST, 2)
-        site.titles(Category.ANIME, Genre.SLICE_OF_LIFE, Order.A_TO_Z, 1)
+        site.titles(Category.ANIME, Genre.SLICE_OF_LIFE, Order.TOP_RATED, 1)
         assertEquals(
             listOf(
                 "do=cat&category=actions",
@@ -81,13 +81,19 @@ class SiteTest {
     }
 
     @Test
+    fun `the anime are not sorted by how watched they are`() {
+        assertEquals(listOf(Order.NEWEST, Order.TOP_RATED, Order.MOST_WATCHED), Order.of(isAnime = false))
+        assertEquals(listOf(Order.NEWEST, Order.TOP_RATED), Order.of(isAnime = true))
+    }
+
+    @Test
     fun `every page is asked for in the order chosen`() {
         val forms = mutableListOf<Map<String, String>?>()
         val site = Site("example.org", { _, _, form -> "".also { forms += form } })
         site.titles(Category.FILMS, null, Order.NEWEST, 1)
-        site.titles(Category.FILMS, null, Order.A_TO_Z, 2)
+        site.titles(Category.FILMS, null, Order.MOST_WATCHED, 2)
         val sort = mapOf(
-            "dlenewssortby" to "title", "dledirection" to "asc",
+            "dlenewssortby" to "news_read", "dledirection" to "desc",
             "set_new_sort" to "dle_sort_cat", "set_direction_sort" to "dle_direction_cat",
         )
         assertEquals(listOf(null, sort), forms) // newest first is the site's own order
@@ -96,9 +102,12 @@ class SiteTest {
     @Test
     fun `known players are kept in order`() {
         val answer = """{"players":{"dood":{"default":"https://d/1"},"uqload":{"default":"https://u/1"},
-            "luluvid":{"default":"https://l/1"},
+            "luluvid":{"default":"https://l/1"},"filmoon":{"default":"https://f/1"},"voe":{"default":"https://o/1"},
             "vidzy":{"default":"https://v/1","vostfr":"https://v/2"}}}"""
-        assertEquals(listOf(Provider.VIDZY to "https://v/1", Provider.UQLOAD to "https://u/1"), embeds(answer).toList())
+        val players = listOf(
+            Provider.VIDZY to "https://v/1", Provider.UQLOAD to "https://u/1", Provider.VOE to "https://o/1", Provider.FILEMOON to "https://f/1",
+        )
+        assertEquals(players, embeds(answer).toList())
     }
 
     @Test
@@ -116,12 +125,13 @@ class SiteTest {
     @Test
     fun `episodes are sorted and only kept if they can be played`() {
         val answer = """{"vf":{"10":{"vidzy":"https://v/10"},"2":{"premium":"https://p/2","uqload":"https://u/2"},
-            "3":{"voe":"https://o/3"},"x":{"vidzy":"https://v/x"}},"vostfr":[],"vo":{"1":{"vidzy":"https://v/1"}},
+            "3":{"premium":"https://o/3"},"4":{"voe":"https://o/4","netu":"https://f/4"},"x":{"vidzy":"https://v/x"}},"vostfr":[],"vo":{"1":{"vidzy":"https://v/1"}},
             "info":{"2":{"title":"Épisode 2"},"10":{"title":"L&#039;Épisode 10 "}}}"""
         assertEquals(
             mapOf(
                 Version.VF to listOf(
                     Episode(2, "", mapOf(Provider.UQLOAD to "https://u/2")),
+                    Episode(4, "", mapOf(Provider.VOE to "https://o/4", Provider.FILEMOON to "https://f/4")),
                     Episode(10, "L'Épisode 10", mapOf(Provider.VIDZY to "https://v/10")),
                 ),
             ),

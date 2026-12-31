@@ -340,7 +340,8 @@ private fun NamePart(text: String, size: TextUnit, color: Color) = Text(
 
 @Composable
 private fun SortRow(order: Order, onSelect: (Order) -> Unit, filter: @Composable () -> Unit) {
-    val labels = Order.entries.associateWith { stringResource(it.label) }
+    val orders = Order.of(LocalContext.current.isAnime)
+    val labels = orders.associateWith { stringResource(it.label) }
     Row(
         // With a filter, some languages need more than the width of the screen
         Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = EDGE_X, vertical = 8.dp),
@@ -352,7 +353,7 @@ private fun SortRow(order: Order, onSelect: (Order) -> Unit, filter: @Composable
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
-        Choice(Order.entries, order, label = labels::getValue, onSelect = onSelect)
+        Choice(orders, order, label = labels::getValue, onSelect = onSelect)
         filter()
     }
 }
@@ -363,7 +364,6 @@ internal val Order.label
         Order.NEWEST -> R.string.newest
         Order.TOP_RATED -> R.string.top_rated
         Order.MOST_WATCHED -> R.string.most_watched
-        Order.A_TO_Z -> R.string.a_to_z
     }
 
 @Composable

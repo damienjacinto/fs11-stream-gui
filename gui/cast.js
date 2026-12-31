@@ -268,8 +268,9 @@ class CastSession extends EventEmitter {
     });
   }
 
-  // `subtitles` are { name, language, url }, and `subtitle` the index of the one shown, or -1
-  load({ url, title, position, subtitles, subtitle, isPaused }) {
+  // `subtitles` are { name, language, url }, and `subtitle` the index of the one shown, or -1.
+  // The pieces of the video are fragmented MP4 files or, without `isMp4`, MPEG-TS ones.
+  load({ url, title, position, subtitles, subtitle, isPaused, isMp4 }) {
     this.replaced = this.media || 0;
     this.media = null;
     this.length = 0;
@@ -283,8 +284,8 @@ class CastSession extends EventEmitter {
         contentId: url,
         contentType: "application/x-mpegurl",
         streamType: "BUFFERED",
-        hlsSegmentFormat: "ts",
-        hlsVideoSegmentFormat: "mpeg2_ts",
+        hlsSegmentFormat: isMp4 ? "fmp4" : "ts",
+        hlsVideoSegmentFormat: isMp4 ? "fmp4" : "mpeg2_ts",
         metadata: { metadataType: 0, title },
         tracks: subtitles.map((track, i) => ({
           trackId: i + 1, type: "TEXT", subtype: "SUBTITLES", trackContentId: track.url, trackContentType: "text/vtt",
