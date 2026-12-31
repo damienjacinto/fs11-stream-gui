@@ -25,7 +25,7 @@ private const val PAUSE = 300L // ms on a title before its details are loaded
 /** What the site says about [title]. */
 @Composable
 internal fun InfoPanel(title: Title, modifier: Modifier = Modifier) {
-    val cache = LocalContext.current.details
+    val cache = LocalContext.current.detailsOf(title)
     var details by remember(title.id) { mutableStateOf(cache.known(title)) }
     var failed by remember(title.id) { mutableStateOf(false) }
     LaunchedEffect(title.id) {

@@ -31,11 +31,11 @@ import java.text.Collator
 
 /** The genre and the country of a list. Choosing one replaces the other; a last button removes it. */
 @Composable
-internal fun Filters(genres: List<Genre>, withCountries: Boolean, filter: Filter?, onSelect: (Filter?) -> Unit) {
+internal fun Filters(category: Category, filter: Filter?, onSelect: (Filter?) -> Unit) {
     val first = remember { FocusRequester() }
-    val labels = genres.associateWith { stringResource(it.label) }
-    FilterButton(R.string.genre, R.string.genre_chosen, labels, filter as? Genre, onSelect, Modifier.focusRequester(first))
-    if (withCountries) {
+    val genres = Genre.entries.filter { it.slug(category) != null }.associateWith { stringResource(it.label) }
+    FilterButton(R.string.genre, R.string.genre_chosen, genres, filter as? Genre, onSelect, Modifier.focusRequester(first))
+    if (category == Category.FILMS) {
         val countries = Country.entries.associateWith { stringResource(it.label) }
         FilterButton(R.string.country, R.string.country_chosen, countries, filter as? Country, onSelect)
     }

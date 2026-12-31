@@ -11,8 +11,11 @@ import org.json.JSONException
 
 private const val DAY = 24 * 60 * 60_000L // ms
 
-/** A film or season, when a video of it was last started, and for a season which episode. */
-data class Watched(val title: Title, val at: Long, val version: Version? = null, val episode: Int? = null)
+/**
+ * A film or season, when a video of it was last started, and for a season which
+ * episode, with its [label] if it has one.
+ */
+data class Watched(val title: Title, val at: Long, val version: Version? = null, val episode: Int? = null, val label: String? = null)
 
 /** The films and series that the user started to watch, the last one first. A series is at its last season. */
 class Watching(private val settings: SharedPreferences) {
@@ -28,10 +31,10 @@ class Watching(private val settings: SharedPreferences) {
     /** The season to go on with instead of [title], or itself. */
     fun current(title: Title): Title = watched.find { it.title.seriesKey == title.seriesKey }?.title ?: title
 
-    /** [version] and [episode] are only for a season. */
-    fun add(title: Title, version: Version? = null, episode: Int? = null) {
+    /** [version], [episode] and its [label] are only for a season. */
+    fun add(title: Title, version: Version? = null, episode: Int? = null, label: String? = null) {
         Log.i(TAG, "Watching: ${title.id}" + if (episode != null) " episode $episode" else "")
-        watched = watched.with(Watched(title, System.currentTimeMillis(), version, episode))
+        watched = watched.with(Watched(title, System.currentTimeMillis(), version, episode, label))
         settings.edit { putString(KEY, writeWatched(watched)) }
     }
 
@@ -52,14 +55,16 @@ internal fun List<Watched>.with(new: Watched) =
 internal fun writeWatched(watched: List<Watched>): String =
     JSONArray(
         // Those that are null are left out
-        watched.map { it.title.toJson().put("at", it.at).putOpt("version", it.version?.id).putOpt("episode", it.episode) },
+        watched.map {
+            it.title.toJson().put("at", it.at).putOpt("version", it.version?.id).putOpt("episode", it.episode).putOpt("label", it.label)
+        },
     ).toString()
 
 internal fun readWatched(text: String?): List<Watched> = try {
     val saved = JSONArray(text ?: "[]")
     (0 until saved.length()).map { saved.getJSONObject(it) }.map { json ->
         val version = Version.entries.find { it.id == json.optString("version") }
-        Watched(json.toTitle(), json.getLong("at"), version, json.optInt("episode").takeIf { it > 0 })
+        Watched(json.toTitle(), json.getLong("at"), version, json.optInt("episode").takeIf { it > 0 }, json.optString("label").ifEmpty { null })
     }.distinctBy { it.title.seriesKey } // the first versions kept each season
 } catch (e: JSONException) {
     Log.e(TAG, "Watched titles not read", e)

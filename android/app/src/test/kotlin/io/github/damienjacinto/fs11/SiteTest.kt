@@ -181,10 +181,10 @@ class SiteTest {
                 )
             }.toTypedArray(),
         )
-        assertEquals(first to 2, site.next(first, Version.VF, 1))
+        assertEquals(first to 2, site.next(first, Version.VF, 1)?.let { (season, episode) -> season to episode.number })
         assertEquals("a missing episode", null, site.next(first, Version.VF, 2))
         assertEquals("the end of the season in the other version", null, site.next(first, Version.VF, 4))
-        assertEquals(second to 1, site.next(first, Version.VOSTFR, 5))
+        assertEquals(second to 1, site.next(first, Version.VOSTFR, 5)?.let { (season, episode) -> season to episode.number })
         assertEquals("a missing season", null, site.next(second, Version.VOSTFR, 2))
         assertEquals("the last season", null, site.next(last, Version.VOSTFR, 1))
         assertEquals("a season without the version", null, site.next(first, Version.VF, 5))

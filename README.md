@@ -1,7 +1,7 @@
 # fs11-stream-gui
 
 Watch movies and TV series from [fs11.site](https://fs11.site) (French Stream), and anime from
-[french-manga.net](https://french-manga.net), on a computer or on Android TV. Both apps have their own
+[french-manga.net](https://french-manga.net) and [anime-sama.tv](https://anime-sama.tv), on a computer or on Android TV. Both apps have their own
 player: nothing else needs to be installed.
 
 Each app has two sides, **FS11 Stream** for the films and series and **FS11 Anime**, with colors of
@@ -22,9 +22,11 @@ npm start
 
 - **Categories**: Films, Séries, sorted by newest, top rated or most watched, and
   filtered by genre, or by country for the films. *Settings* has the order to start with
-- **Anime**: one list, sorted by newest or top rated and filtered by genre. A click opens the seasons, the versions
+- **Anime**: a row for each source, French-Manga and Anime-Sama, sorted by newest or top
+  rated and filtered by genre. *Settings* can turn one of the sources off. A click opens the seasons, the versions
   (VF/VOSTFR) and the episodes. VOSTFR starts with the French subtitles, when they are apart from the picture
-- **Search**: type to search the site of the side on screen
+- **Search**: type to search the site of the side on screen. For the anime, it asks both sources and shows a row for
+  each; when one does not answer, the other still shows its results
 - **Film and series info**: an option of *Settings* that shows 5 titles per row, and details of the
   selected one on the right
 - **Click a film**, or a series and then a season, a version (VF/VOSTFR) and an episode: it plays in
@@ -36,7 +38,7 @@ npm start
   last. An unfinished film or episode can be resumed where it was stopped
 - **Progress**: a bar shows how much of a film or an episode was played, and ✓ those played to the end
 - **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
-  series, each season is a favorite of its own. They are listed under *Favorites*, saved with the
+  series, each season is a favorite of its own; for Anime-Sama, the whole anime is. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
 - **Play on TV**: a button of the video plays it on a TV with Chromecast, on the same network. The window
   becomes its remote: pause, position, audio, subtitles, volume. The TV gets the video from the
@@ -58,7 +60,7 @@ npm start
 - **Audio**: films play in French, or in their original version if chosen in *Settings*, when they
   have it. Series follow the version chosen above the episodes
 - **Players**: films and series play from Vidzy, then from Uqload, VOE or Filemoon if that fails; anime from Vidzy, then
-  Luluvid. The *Playback*
+  Luluvid, or for Anime-Sama from Vidmoly, then VOE or Uqload. The *Playback*
   section of the settings changes the order or turns one off. The *Player* section, common to both sides, can
   keep the video windows above all the others, and minimize the app while a video plays
 - **Next episode**: at the end of an episode, a message offers the next one, or the first of the next
@@ -72,9 +74,10 @@ npm start
 - **Slow servers**: videos are loaded several minutes ahead. If a server does not answer, the app
   asks again, tries the other player, then says what went wrong
 
-Videos play from **Vidzy**, **Uqload**, **VOE** or **Filemoon**, and the anime from **Vidzy** or **Luluvid**.
-VOE hides the details of its video in its page, and Filemoon gives them when asked (`/api/stream`). The site's
-other players (dood, premium) are not supported.
+Videos play from **Vidzy**, **Uqload**, **VOE** or **Filemoon**, and the anime from **Vidzy** or **Luluvid**
+on French-Manga, and **Vidmoly**, **VOE** or **Uqload** on Anime-Sama.
+VOE hides the details of its video in its page, and Filemoon gives them when asked (`/api/stream`). The sites'
+other players, such as dood or premium, are not supported.
 
 ### How it works
 
@@ -83,11 +86,15 @@ other players (dood, premium) are not supported.
 local address: it adds what the servers ask for (a signature on every address for Vidzy, a `Referer`
 for Uqload), chooses the best picture and the sound, and loads ahead.
 
+Anime-Sama has no such lists: `gui/anime-sama.js` reads the seasons, the episodes and their players in its pages
+(`AnimeSama.kt` in the Android TV app).
+
 | File | |
 |------|--|
 | `gui/main.js` | Main process: the windows, and the messages between them |
 | `gui/index.html` | Main window: lists, search, favorites, profiles, settings |
 | `gui/player.html`, `player.js` | Window of a video |
+| `gui/anime-sama.js` | Reads the lists, seasons and episodes of Anime-Sama |
 | `gui/source.js`, `relay.js`, `sound.js` | Find the video, relay it, choose its sound |
 | `gui/cast.js` | Finds the TVs and controls them |
 | `gui/data.js` | Data folder and settings file |
@@ -100,10 +107,11 @@ for Uqload), chooses the best picture and the sound, and loads ahead.
 `android/` holds a native app for Android TV and Google TV (Android 8 or newer). It finds the
 videos itself and plays them with Media3. It has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload, VOE or
-Filemoon, or Luluvid for the anime, if that fails. It has the same two sides: choose the name of the app, at the top left, to go to the other one.
+Filemoon, or Luluvid for the anime, if that fails; those of Anime-Sama play from Vidmoly, then from VOE or Uqload. It has the same two sides: choose the name of the app, at the top left, to go to the other one.
 
 The films and series can be sorted by newest, top rated or most watched, with the row above the
-posters, and filtered by genre, or by country for the films.
+posters, and filtered by genre, or by country for the films. The anime and
+their search have a row for each source, French-Manga and Anime-Sama; the settings can turn one off.
 
 In a video, left and right skip 10 seconds, or more when held, and OK shows the controls, with the
 audio and subtitles. An unfinished video resumes where it was left. A bar shows
@@ -116,7 +124,7 @@ The round button at the top right switches to another profile or adds one. Each 
 resume; only the addresses of the sites are shared.
 
 The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the theme, the audio of the films, the
-default order, an option to show details of the selected title, the player to try first, the automatic backup, the site address and a reset of the favorites. Favorites
+default order, an option to show details of the selected title, the player to try first (for each source of anime), the automatic backup, the site address and a reset of the favorites. Favorites
 and settings are separate from the desktop app's.
 
 To install it, copy `FS11Stream-AndroidTV.apk` from the

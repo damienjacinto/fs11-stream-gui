@@ -51,7 +51,7 @@ internal fun fetchDomain(site: SiteSource, http: Http): String {
  * Gives one of the sites on its current domain, read once each time the app starts,
  * unless the user chose one.
  */
-class CurrentSite(private val source: SiteSource, private val settings: SharedPreferences, private val http: Http) {
+class CurrentSite(private val source: SiteSource, private val settings: SharedPreferences, private val http: Http) : CatalogSource {
     private val mutex = Mutex()
     private var site: Site? = null
 
@@ -70,12 +70,12 @@ class CurrentSite(private val source: SiteSource, private val settings: SharedPr
         forget()
     }
 
-    suspend fun get(): Site = mutex.withLock {
+    override suspend fun get(): Site = mutex.withLock {
         site ?: Site(withContext(Dispatchers.IO) { currentDomain() }, http, isAnime = source == SiteSource.ANIME).also { site = it }
     }
 
     /** Read the domain again next time: the known one may have stopped working. */
-    suspend fun forget() = mutex.withLock { site = null }
+    override suspend fun forget() = mutex.withLock { site = null }
 
     private fun currentDomain(): String {
         isOutdated = false

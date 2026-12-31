@@ -24,12 +24,15 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,11 +87,15 @@ import androidx.tv.material3.Tab
 import androidx.tv.material3.TabRow
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private val STAR = Color(0xFFFFD43B)
 private const val ROWS = 2 // of titles on screen
 private const val COLUMNS_WITH_INFO = 5
+private const val WIDE_ROWS = 3
+private const val WIDE_COLUMNS_WITH_INFO = 3
+private val HEADING = 20.dp // the name of a source
 private val GAP = 16.dp // between titles
 private val NAME_PADDING = 8.dp
 private val APP_PADDING = 7.dp // around the name of the app
@@ -129,9 +138,10 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
     key(app.profiles.current.id, app.isAnime) {
         var section by rememberSaveable { mutableStateOf(Section.of(app.isAnime).first()) }
         val scroll = remember { Section.entries.associateWith { LazyGridState() } }
+        val rowScroll = remember { ANIME_SOURCES.associateWith { LazyListState() } }
         if (!choosingProfile) {
             Sections(
-                section, { section = it }, scroll, model, onOpen, start,
+                section, { section = it }, scroll, rowScroll, model, onOpen, start,
                 onSwitch = {
                     start = Start.APP // to be able to come back at once
                     app.switchSide()
@@ -170,6 +180,7 @@ private fun Sections(
     section: Section,
     onSection: (Section) -> Unit,
     scroll: Map<Section, LazyGridState>,
+    rowScroll: Map<Category, LazyListState>, // of the anime, with several sources
     model: BrowseViewModel,
     onOpen: (Title) -> Unit,
     start: Start,
@@ -242,7 +253,18 @@ private fun Sections(
                         )
                         model.results?.let { results ->
                             // From the top again for each search
-                            key(results) { SiteGrid(results, rememberLazyGridState(), R.string.no_results, onOpen) }
+                            key(results) {
+                                val alone = results.entries.singleOrNull()
+                                if (alone == null) {
+                                    val states = remember { results.mapValues { LazyListState() } }
+                                    SourceRows(results, states, R.string.no_results, onOpen)
+                                } else {
+                                    SiteGrid(
+                                        alone.value, rememberLazyGridState(), R.string.no_results, onOpen,
+                                        isWide = alone.key == Category.ANIME_SAMA,
+                                    )
+                                }
+                            }
                         }
                     }
                     Section.WATCHING -> WatchingGrid(state, onOpen)
@@ -253,31 +275,40 @@ private fun Sections(
                         onDefaultOrder = {
                             model.sortByDefault(it)
                             for (list in sections) if (list.category != null) scroll.getValue(list).requestScrollToItem(0)
+                            rowScroll.values.forEach { state -> state.requestScrollToItem(0) }
                         },
                     )
                     else -> {
-                        val category = requireNotNull(section.category)
-                        val list = model.list(category)
+                        // The anime have a list for each source that is on
+                        val sources = if (section == Section.ANIME) LocalContext.current.settings.sources else listOf(requireNotNull(section.category))
+                        val category = sources.first()
+                        val lists = sources.associateWith(model::list)
+                        val toStart = {
+                            state.requestScrollToItem(0)
+                            rowScroll.values.forEach { it.requestScrollToItem(0) }
+                        }
                         SortRow(
                             model.order(category),
                             onSelect = {
                                 model.sort(category, it)
-                                state.requestScrollToItem(0)
+                                toStart()
                             },
                         ) {
                             Filters(
-                                Genre.entries.filter { it.slug(category) != null },
-                                withCountries = category == Category.FILMS,
+                                category,
                                 model.filter(category),
                                 onSelect = {
                                     model.filter(category, it)
-                                    state.requestScrollToItem(0)
+                                    toStart()
                                 },
                             )
                         }
-                        LaunchedEffect(list) { list.loadMore() }
+                        LaunchedEffect(lists) { lists.values.forEach(TitleList::loadMore) }
                         // A new grid for each order, so that none selects a title of another
-                        key(list) { SiteGrid(list, state, R.string.no_titles, onOpen) }
+                        key(lists) {
+                            if (lists.size > 1) SourceRows(lists, rowScroll, R.string.no_titles, onOpen)
+                            else SiteGrid(lists.getValue(category), state, R.string.no_titles, onOpen, isWide = category == Category.ANIME_SAMA)
+                        }
                     }
                 }
             }
@@ -339,7 +370,11 @@ private fun NamePart(text: String, size: TextUnit, color: Color) = Text(
 )
 
 @Composable
-private fun SortRow(order: Order, onSelect: (Order) -> Unit, filter: @Composable () -> Unit) {
+private fun SortRow(
+    order: Order,
+    onSelect: (Order) -> Unit,
+    filter: @Composable () -> Unit,
+) {
     val orders = Order.of(LocalContext.current.isAnime)
     val labels = orders.associateWith { stringResource(it.label) }
     Row(
@@ -357,6 +392,9 @@ private fun SortRow(order: Order, onSelect: (Order) -> Unit, filter: @Composable
         filter()
     }
 }
+
+@get:StringRes
+internal val Category.sourceName get() = if (this == Category.ANIME_SAMA) R.string.anime_sama else R.string.french_manga
 
 @get:StringRes
 internal val Order.label
@@ -377,7 +415,8 @@ private fun WatchingGrid(state: LazyGridState, onOpen: (Title) -> Unit) {
         titles, state, onOpen,
         message = if (titles.isEmpty()) R.string.not_watching else null,
         key = { it.seriesKey },
-        episode = { context.watching[it]?.episode },
+        episode = { title -> context.watching[title]?.let { it.label ?: it.episode?.toString() } },
+        isMixed = true,
     )
 }
 
@@ -387,7 +426,7 @@ private fun FavoritesGrid(state: LazyGridState, onOpen: (Title) -> Unit) {
     // A title removed after opening it here stays, without its star, until the
     // user leaves the tab: the selection does not jump, and a mistake can be undone
     val titles = remember { favorites.titles }
-    TitleGrid(titles, state, onOpen, message = if (titles.isEmpty()) R.string.no_favorites else null)
+    TitleGrid(titles, state, onOpen, message = if (titles.isEmpty()) R.string.no_favorites else null, isMixed = true)
 }
 
 /** A list of the site, which loads more titles while scrolling. */
@@ -397,6 +436,7 @@ private fun SiteGrid(
     state: LazyGridState,
     @StringRes emptyMessage: Int,
     onOpen: (Title) -> Unit,
+    isWide: Boolean = false,
 ) {
     // Load the next page about three rows before the end
     LaunchedEffect(list.titles.size, list.failed) {
@@ -414,7 +454,126 @@ private fun SiteGrid(
         focus.moveFocus(FocusDirection.Up) // its button is about to go
         list.retry()
     }
-    TitleGrid(list.titles, state, onOpen, message, onRetry = if (list.failed) retry else null)
+    TitleGrid(list.titles, state, onOpen, message, onRetry = if (list.failed) retry else null, isWide = isWide)
+}
+
+/** The height of the images of Anime-Sama's lists, for a width of 1. */
+private const val WIDE = 9 / 16f
+
+/** The size of a card of this [height]: with a poster of about 2:3 over two lines, or a [wide] image over one. */
+@Composable
+private fun cardSize(height: Dp, wide: Boolean): DpSize {
+    val lines = if (wide) 1 else 2
+    val nameHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() * lines } + NAME_PADDING * 2
+    return DpSize((height - nameHeight).let { if (wide) it / WIDE else it * 2 / 3 }, height)
+}
+
+/** A row of titles for each source of anime, except those that have none. */
+@Composable
+private fun SourceRows(
+    lists: Map<Category, TitleList>,
+    states: Map<Category, LazyListState>,
+    @StringRes emptyMessage: Int,
+    onOpen: (Title) -> Unit,
+) {
+    val showInfo = LocalContext.current.settings.showInfo
+    var selected by remember { mutableStateOf<Title?>(null) }
+    val shown = lists.filterValues { it.titles.isNotEmpty() || it.loading || it.failed || it.hasMore }
+    if (shown.isEmpty()) {
+        Text(
+            stringResource(emptyMessage),
+            Modifier.fillMaxWidth().padding(24.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = EDGE_Y - GAP)) {
+        // Both rows on screen; one alone does not take more room
+        val height = maxHeight - (HEADING + GAP * 2) * lists.size
+        val rowsWidth = if (showInfo) maxWidth * 0.6f else maxWidth
+        Column(Modifier.width(rowsWidth)) {
+            for ((source, list) in shown) {
+                key(source) {
+                    val isWide = source == Category.ANIME_SAMA
+                    Text(
+                        stringResource(source.sourceName),
+                        Modifier.padding(horizontal = EDGE_X).height(HEADING),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    SourceRow(
+                        list, states.getValue(source), isWide,
+                        cardSize(height * (if (isWide) 0.42f else 0.58f), isWide),
+                        onSelect = { selected = it },
+                        onOpen,
+                    )
+                }
+            }
+        }
+        val described = selected ?: shown.values.firstNotNullOfOrNull { it.titles.firstOrNull() }
+        if (showInfo && described != null) {
+            InfoPanel(described, Modifier.fillMaxSize().padding(start = rowsWidth + GAP, end = EDGE_X, top = GAP, bottom = GAP))
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(
+    list: TitleList,
+    state: LazyListState,
+    isWide: Boolean,
+    size: DpSize,
+    onSelect: (Title) -> Unit,
+    onOpen: (Title) -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(list.titles.size, list.failed) {
+        snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) + 8 >= list.titles.size }
+            .collect { nearEnd -> if (nearEnd) list.loadMore() }
+    }
+    LazyRow(
+        state = state,
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }
+            .focusRestorer(),
+        horizontalArrangement = Arrangement.spacedBy(GAP),
+        contentPadding = PaddingValues(horizontal = EDGE_X, vertical = GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(list.titles, key = { it.id }) { title ->
+            SiteCard(
+                title,
+                onClick = { onOpen(title) },
+                modifier = Modifier.size(size).onFocusChanged { if (it.isFocused) onSelect(title) },
+                isWide = isWide,
+            )
+        }
+        if (list.loading || list.failed) {
+            item(key = "footer") {
+                Row(
+                    Modifier.height(size.height),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(if (list.failed) R.string.list_error else R.string.loading_list),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (list.failed) {
+                        Button(
+                            onClick = {
+                                focus.moveFocus(FocusDirection.Up) // this button is about to go
+                                list.retry()
+                            },
+                        ) { Text(stringResource(R.string.try_again)) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -425,19 +584,19 @@ private fun TitleGrid(
     @StringRes message: Int?,
     onRetry: (() -> Unit)? = null,
     key: (Title) -> String = { it.id },
-    episode: (Title) -> Int? = { null }, // the one being watched
+    episode: (Title) -> String? = { null }, // the one being watched
+    isWide: Boolean = false, // with the images of Anime-Sama's lists
+    isMixed: Boolean = false, // with titles of several sources
 ) {
-    val favorites = LocalContext.current.favorites
-    val watching = LocalContext.current.watching
-    val progress = LocalContext.current.progress
     val showInfo = LocalContext.current.settings.showInfo
     var selected by remember { mutableStateOf<String?>(null) } // its key
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = EDGE_Y - GAP).clipToBounds()) {
-        val height = (maxHeight - GAP * (ROWS + 1)) / ROWS
-        val nameHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() * 2 } + NAME_PADDING * 2
-        // As many columns as it takes for posters of about 2:3
-        val width = (height - nameHeight) * 2 / 3
-        val columns = if (showInfo) COLUMNS_WITH_INFO else {
+        val rows = if (isWide) WIDE_ROWS else ROWS
+        // Rounded up, or a line of the next row would show
+        val rowHeight = with(LocalDensity.current) { ceil(((maxHeight - GAP * (rows + 1)) / rows).toPx()).toDp() }
+        val (width, height) = cardSize(rowHeight, isWide)
+        // As many columns as it takes for images of this shape
+        val columns = if (showInfo) (if (isWide) WIDE_COLUMNS_WITH_INFO else COLUMNS_WITH_INFO) else {
             ((maxWidth - EDGE_X * 2 + GAP) / (width + GAP)).roundToInt().coerceAtLeast(1)
         }
         val gridWidth = if (showInfo) EDGE_X + (width + GAP) * columns else maxWidth
@@ -461,16 +620,13 @@ private fun TitleGrid(
                 verticalArrangement = Arrangement.spacedBy(GAP),
             ) {
                 items(titles, key = key) { title ->
-                    // For a season, of the last episode played: the others may not be seen
-                    val video = videoKey(title.id, watching[title]?.episode)
-                    TitleCard(
+                    SiteCard(
                         title,
-                        title in favorites,
-                        episode(title),
-                        played = progress.played(video),
-                        isSeen = !title.isSeries && progress.isSeen(video),
                         onClick = { onOpen(title) },
                         modifier = Modifier.height(height).onFocusChanged { if (it.isFocused) selected = key(title) },
+                        episode(title),
+                        isWide,
+                        showSource = isMixed && title.isAnimeSama,
                     )
                 }
                 if (message != null) {
@@ -498,15 +654,43 @@ private fun TitleGrid(
     }
 }
 
+/** The card of a title, with what the profile did with it. */
+@Composable
+private fun SiteCard(
+    title: Title,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    episode: String? = null,
+    isWide: Boolean = false,
+    showSource: Boolean = false,
+) {
+    val context = LocalContext.current
+    // For a season, of the last episode played: the others may not be seen
+    val video = videoKey(title.id, context.watching[title]?.episode)
+    TitleCard(
+        title,
+        title in context.favorites,
+        episode,
+        played = context.progress.played(video),
+        isSeen = !title.isSeries && context.progress.isSeen(video),
+        isWide,
+        showSource,
+        onClick,
+        modifier,
+    )
+}
+
 @Composable
 private fun TitleCard(
     title: Title,
     isFavorite: Boolean,
-    episode: Int?,
+    episode: String?,
     played: Float?,
     isSeen: Boolean,
+    isWide: Boolean,
+    showSource: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     val shape = RoundedCornerShape(8.dp)
     Card(
@@ -526,18 +710,27 @@ private fun TitleCard(
             )
             if (isFavorite) Badge("★", R.string.favorite, STAR, Modifier.align(Alignment.TopEnd))
             if (isSeen) Badge("✓", R.string.seen, SEEN_COLOR, Modifier.align(Alignment.TopStart))
+            if (showSource) {
+                Text(
+                    stringResource(R.string.anime_sama),
+                    Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color.Black.copy(alpha = 0.7f), CircleShape)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
             if (played != null) ProgressBar(played, Modifier.align(Alignment.BottomStart))
         }
         // The season has its own line, as the end of a long name is cut
         val name = displayName(title.name)
-        val series = if (title.season != null) name.substringBeforeLast(" - ") else name
+        val series = if (title.part != null) title.seriesName ?: name else if (title.season != null) name.substringBeforeLast(" - ") else name
         val number = title.season
         val season = if (episode != null && number != null) {
             stringResource(R.string.season_and_episode, number, episode)
         } else {
-            name.removePrefix(series).removePrefix(" - ")
+            title.part?.let { displayName(it) } ?: name.removePrefix(series).removePrefix(" - ")
         }
-        val lines = if (season.isEmpty()) 2 else 1
+        val lines = if (season.isEmpty() && !isWide) 2 else 1
         Column(Modifier.padding(NAME_PADDING)) {
             CardText(series, lines)
             if (season.isNotEmpty()) CardText(season, lines)

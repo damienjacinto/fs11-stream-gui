@@ -1,5 +1,6 @@
 // Finds the video of a film or an episode, on the site and in the players' pages.
 "use strict";
+const animeSama = require("./anime-sama.js");
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const ANSWER_TIMEOUT = 8000; // ms for a server to start answering
@@ -147,6 +148,10 @@ const FINDERS = {
     }
     return null;
   },
+  vidmoly(html, { embed }) {
+    const found = /\bfile:\s*["'](https:\/\/[^"']+?\.m3u8[^"']*)["']/.exec(html);
+    return found ? { master: found[1], referer: embed, signature: [] } : null;
+  },
   // Its page asks its server for the video, with the code at the end of its address
   async filmoon(html, { page, attempts }) {
     const { origin, pathname } = new URL(page);
@@ -170,6 +175,12 @@ const embedOf = (embeds, player) => embeds[player] || (player === "filmoon" && e
 // The pages of the players that have it: { vidzy: address, … }
 async function findEmbeds({ domain, isAnime, id, episode, version, audio }) {
   const site = `https://${domain}/`;
+  if (animeSama.isOfAnimeSama(id)) {
+    const versions = await animeSama.fetchEpisodes(id, (url) => read(url, site));
+    const found = versions.find((entry) => entry.version === version)?.episodes.find(({ number }) => number === episode);
+    if (!found) throw new VideoError("episodeUnavailable", `No episode ${episode} in ${version}`);
+    return found.embeds;
+  }
   const parse = (text) => {
     try {
       return JSON.parse(text) || {};
@@ -208,7 +219,7 @@ async function findVideo(film, open, log) {
   for (const attempts of [1, 2]) {
     for (const player of [...order]) {
       try {
-        const embed = embedOf(embeds, player);
+        const embed = await animeSama.embedPage(embedOf(embeds, player), (url) => read(url, site, attempts));
         const bytes = await download(embed, site, { attempts, timeout: ANSWER_TIMEOUT });
         const video = await FINDERS[player](bytes.toString("utf8"), { embed, page: bytes.address, site, attempts });
         if (!video) throw Object.assign(new VideoError("noSource", "no video address in its page"), { isFinal: true });

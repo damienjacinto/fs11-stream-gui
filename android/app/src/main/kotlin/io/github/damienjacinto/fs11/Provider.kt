@@ -26,6 +26,14 @@ enum class Provider(val label: String, vararg val ids: String) {
         override fun findPlaylist(page: String) = findPacked(page)
     },
 
+    /** Only on Anime-Sama. */
+    VIDMOLY("Vidmoly", "vidmoly") {
+        // sources: [{ file: 'https://host/…/master.m3u8?t=TOKEN' }]
+        private val source = Regex("""\bsources\s*:\s*\[\s*\{\s*file\s*:\s*['"](https://[^'"]+?\.m3u8[^'"]*)""")
+
+        override fun findPlaylist(page: String) = source.find(page)?.groupValues?.get(1)
+    },
+
     LULUVID("Luluvid", "luluvid") {
         // The anime site has a few of Filemoon's here
         override fun findStream(embed: String, referer: String, http: Http) =
@@ -91,7 +99,7 @@ enum class Provider(val label: String, vararg val ids: String) {
         findPlaylist(http.get(embed, referer))?.let { Stream(it, embed) }
 
     companion object {
-        /** Those of the site of each side of the app. */
+        /** Those of the site of each side of the app. Anime-Sama has [AnimeSama.PLAYERS]. */
         fun of(isAnime: Boolean): List<Provider> =
             if (isAnime) listOf(VIDZY, LULUVID) else listOf(VIDZY, UQLOAD, VOE, FILEMOON)
     }

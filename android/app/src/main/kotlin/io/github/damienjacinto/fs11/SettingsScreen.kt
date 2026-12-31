@@ -278,11 +278,17 @@ private fun PlaybackPage(first: Modifier) {
             Choice(Audio.entries, settings.audio, label = audios::getValue, onSelect = settings::choose, modifier = first)
         }
     }
-    Setting(R.string.first_player) {
-        Choice(
-            Provider.of(isAnime), settings.firstPlayer, label = { it.label }, onSelect = settings::choose,
-            modifier = if (isAnime) first else Modifier,
-        )
+    if (isAnime) Setting(R.string.sources, R.string.sources_hint) { Sources(settings, first) }
+    // Only for the sources that are on
+    if (!isAnime || Category.ANIME in settings.sources) {
+        Setting(if (isAnime) R.string.first_player_french_manga else R.string.first_player) {
+            Choice(Provider.of(isAnime), settings.firstPlayer, label = { it.label }, onSelect = settings::choose)
+        }
+    }
+    if (isAnime && Category.ANIME_SAMA in settings.sources) {
+        Setting(R.string.first_player_anime_sama) {
+            Choice(AnimeSama.PLAYERS, settings.animeSamaPlayer, label = { it.label }, onSelect = settings::chooseAnimeSamaPlayer)
+        }
     }
     Setting(R.string.backup, R.string.backup_hint) { OnOff(settings.backup, settings::chooseBackup) }
 }
@@ -293,6 +299,22 @@ private fun AppPage(first: Modifier, onSiteChanged: () -> Unit) {
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     Setting(R.string.site_address, R.string.site_address_hint, isOwn = true) { SiteAddress(onSiteChanged, first) }
     Setting(R.string.about) { Hint(stringResource(R.string.version, version)) }
+}
+
+/** A button for each source of anime, which turns it on or off. */
+@Composable
+private fun Sources(settings: Settings, modifier: Modifier) {
+    Row(modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (source in ANIME_SOURCES) {
+            val isOn = source in settings.sources
+            val state = stringResource(if (isOn) R.string.on else R.string.off)
+            Option(
+                stringResource(R.string.source_state, stringResource(source.sourceName), state),
+                isSelected = isOn,
+                onSelect = { settings.chooseSource(source, !isOn) },
+            )
+        }
+    }
 }
 
 @Composable
