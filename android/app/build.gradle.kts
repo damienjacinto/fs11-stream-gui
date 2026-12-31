@@ -60,6 +60,10 @@ android {
         }
     }
 
+    lint {
+        checkReleaseBuilds = false // lintDebug checks the same code
+    }
+
     buildFeatures {
         compose = true
     }
