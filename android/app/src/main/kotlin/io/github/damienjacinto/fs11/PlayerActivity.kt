@@ -20,7 +20,14 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.isVisible
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -89,6 +96,10 @@ class PlayerActivity : ComponentActivity() {
 
     /** Players to try, the current one first, with their embed pages. */
     private var sources: List<Pair<Provider, String>> = emptyList()
+    private var embeds: Map<Provider, String> = emptyMap() // of the video
+    private var available: List<Provider> = emptyList() // the players that have it
+    private lateinit var playerButton: ImageButton
+    private var choosingPlayer by mutableStateOf(false)
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(base.inChosenLanguage())
 
@@ -118,6 +129,7 @@ class PlayerActivity : ComponentActivity() {
             part = intent.getStringExtra(EXTRA_PART),
         )
         addFavoriteButton()
+        addPlayerButton()
         episode = intent.getIntExtra(EXTRA_EPISODE, 0)
         @Suppress("DEPRECATION") // the new one needs Android 13
         tracks = intent.getBundleExtra(EXTRA_TRACKS)?.let(TrackSelectionParameters::fromBundle)
@@ -139,6 +151,55 @@ class PlayerActivity : ComponentActivity() {
         }
         show()
         buttons.addView(button, 0)
+    }
+
+    /** Another player for the video, from where it is: a button next to the favorite one, and a pop-up of those that have it. */
+    private fun addPlayerButton() {
+        val buttons = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls)
+        playerButton = (layoutInflater.inflate(R.layout.favorite_button, buttons, false) as ImageButton).apply {
+            setImageResource(R.drawable.switch_player)
+            isVisible = false
+            setOnClickListener {
+                playerView.hideController()
+                choosingPlayer = true
+            }
+        }
+        buttons.addView(playerButton, 1)
+        addContentView(
+            ComposeView(this).apply {
+                setContent {
+                    if (choosingPlayer) {
+                        Fs11Theme {
+                            Dialog(onDismissRequest = { choosingPlayer = false }, DialogProperties(usePlatformDefaultWidth = false)) {
+                                val chosen = sources.firstOrNull()?.first
+                                FilterChoice(stringResource(R.string.player), available.map { it to it.label }, chosen) {
+                                    choosingPlayer = false
+                                    if (it != null && it != chosen) switchTo(it)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            ViewGroup.LayoutParams(0, 0),
+        )
+    }
+
+    /** The button, with the players that have the video and the one playing it. */
+    private fun showPlayers() {
+        val playing = sources.firstOrNull()?.first
+        playerButton.isVisible = available.isNotEmpty() // also with one, to see which plays it
+        playerButton.contentDescription = playing?.let { getString(R.string.player_chosen, it.label) } ?: getString(R.string.player)
+    }
+
+    /** Play with [provider], then the others if it does not work, as set. */
+    private fun switchTo(provider: Provider) {
+        Log.i(TAG, "$provider: chosen")
+        stop() // keeps the position and the tracks
+        sources = playersToTry(embeds, provider, settings.backup)
+        showPlayers()
+        showMessage(getString(R.string.loading))
+        loading = scope.launch { playFirstSource(catalogOf(title).get()) }
     }
 
     /** What [progress] knows this video as: the same for all the versions of an episode. */
@@ -238,11 +299,6 @@ class PlayerActivity : ComponentActivity() {
 
     private fun load() {
         loading?.cancel()
-        if (title.isExample) {
-            showMessage(getString(R.string.example_only))
-            watching.add(title, version, episode.takeIf { version != null }) // to see what Watching looks like
-            return
-        }
         showMessage(getString(R.string.loading))
         loading = scope.launch {
             val site = catalogOf(title).get()
@@ -254,13 +310,18 @@ class PlayerActivity : ComponentActivity() {
                 return@launch
             }
             Log.i(TAG, "${describe()}: ${embeds.keys}")
-            sources = playersToTry(embeds, if (title.isAnimeSama) settings.animeSamaPlayer else settings.firstPlayer, settings.backup)
+            val first = if (title.isAnimeSama) settings.animeSamaPlayer else settings.firstPlayer
+            this@PlayerActivity.embeds = embeds
+            available = playersToTry(embeds, first, backup = true).map { it.first }
+            sources = playersToTry(embeds, first, settings.backup)
+            showPlayers()
             playFirstSource(site)
         }
     }
 
     private fun embeds(site: Catalog): Map<Provider, String> {
-        val version = version ?: return (site as Site).filmEmbeds(id, audio)
+        // Okoo's films are a season of one episode
+        val version = version ?: return if (site is Okoo) site.episodes(id)[Version.VF]?.firstOrNull()?.embeds.orEmpty() else (site as Site).filmEmbeds(id, audio)
         val found = site.episodes(id)[version]?.find { it.number == episode }
         label = found?.label
         return found?.embeds.orEmpty()
@@ -296,6 +357,7 @@ class PlayerActivity : ComponentActivity() {
     private fun dropFirstSource() {
         val failed = sources.first().first
         sources = sources.drop(1)
+        showPlayers()
         val next = sources.firstOrNull()?.first ?: return
         showMessage(getString(R.string.trying_player, failed.label, next.label))
     }

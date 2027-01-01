@@ -11,7 +11,7 @@ const WORKED = 30000; // ms, long enough to trust a player again after an error
 const SAVE_EVERY = 10; // seconds
 const NEXT_AFTER = 10; // seconds to cancel the next episode
 const NEXT_TIMEOUT = 15000; // ms to find it
-const NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid", voe: "VOE", filmoon: "Filemoon" };
+const NAMES = { okoo: "Okoo", vidzy: "Vidzy", vidmoly: "Vidmoly", uqload: "Uqload", luluvid: "Luluvid", voe: "VOE", filmoon: "Filemoon" };
 
 let film; // { title, language, order, from, isTv, isFavorite … }
 let source = null; // the video being played, and its player
@@ -22,6 +22,7 @@ let isStarted = false; // whether a picture was ever shown
 let startedAt = 0; // when this source showed its first one, or 0
 let startTimer;
 let sound = 0;
+let available = []; // the players that have the video, to switch to another one
 let subtitle = -1;
 let hasChosenSubtitle = false; // whether the user did
 let length = 0; // of the video, in seconds
@@ -60,6 +61,7 @@ async function open(players) {
     return;
   }
   source = found;
+  available = [...new Set([...available, ...found.players])].filter((player) => film.order.includes(player));
   left = players.slice(players.indexOf(found.player) + 1);
   showSource();
   load();
@@ -73,6 +75,11 @@ function unload() {
 function load({ isPaused = false } = {}) {
   const { sounds, url } = source;
   isReady = false;
+  if (tv?.isClosed) {
+    // It closed its player at the end of the episode before: open it again for this one
+    goToTv(tv.id, tv.name, { wasPaused: isPaused });
+    return;
+  }
   if (tv) {
     loadOnTv(isPaused);
   } else {
@@ -255,6 +262,7 @@ window.app.onFilm((next) => {
   position = film.from;
   length = 0;
   seek.max = 0;
+  available = []; // another video
   showFilm();
   open(film.order);
 });
@@ -515,8 +523,19 @@ function showSource() {
   fill($("sound"), soundNames.map((name, i) => [i, name]), sound);
   fill($("subtitles"), [[-1, t("noSubtitles")], ...subtitleNames.map((name, i) => [i, name])], subtitle);
   showSubtitle();
+  fill($("player"), available.map((name) => [name, NAMES[name] || name]), player);
+  $("player").hidden = !available.length; // also with one, to see which plays it
   $("details").textContent = [NAMES[player], quality].filter(Boolean).join(" · ");
 }
+
+// Another player, from where the video is: the others stay behind it if it does not work
+$("player").addEventListener("change", () => {
+  const player = $("player").value;
+  $("player").blur();
+  if (source && player === source.player) return;
+  show(t("loading"));
+  open([player, ...film.order.filter((other) => other !== player)]);
+});
 
 $("sound").addEventListener("change", () => {
   sound = Number($("sound").value);
@@ -619,8 +638,9 @@ async function loadOnTv(isPaused) {
 function leaveTv({ message = "", isPaused = true } = {}) {
   if (!tv) return;
   savePosition();
+  const { isClosed } = tv;
   tv = null;
-  window.app.controlTv("close");
+  if (!isClosed) window.app.controlTv("close");
   showTv();
   showOwnVolume();
   showPlaying(!isPaused);
@@ -668,8 +688,10 @@ const TV_EVENTS = {
     showVolume(tv);
   },
   end({ isLost }) {
-    if (isEnding) { // stopped before the next episode
-      endSeries();
+    if (isEnding) {
+      // Many TVs close their player when the video is over: the next episode opens it again,
+      // or plays here if it cannot
+      tv.isClosed = true;
       return;
     }
     if (tv.hasPlayed) leaveTv({ message: t(isLost ? "tvLost" : "tvStopped", { name: tv.name }) });

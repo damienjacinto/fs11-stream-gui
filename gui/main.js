@@ -8,6 +8,7 @@ const { findDataDir } = require("./data.js");
 const { findVideo } = require("./source.js");
 const { openVideo } = require("./relay.js");
 const { findDevices, CastSession } = require("./cast.js");
+const okoo = require("./okoo.js");
 
 // The folder that contains the app: the one of the .app on macOS, or the root of
 // the repository when run from the source
@@ -189,14 +190,17 @@ ipcMain.handle("open", async (event, order) => {
   entry.video?.close();
   entry.video = null;
   try {
-    const video = await findVideo({ ...entry.film, order }, (found) => openVideo(found, log), log);
+    // The Children side's videos come from france.tv
+    const video = okoo.isOkoo(entry.film.id)
+      ? await openVideo(await okoo.findVideo(entry.film), log)
+      : await findVideo({ ...entry.film, order }, (found) => openVideo(found, log), log);
     if (players.get(event.sender.id) !== entry) { // closed meanwhile
       video.close();
       return null;
     }
     entry.video = video;
     const { player, url, sounds, subtitles, firstSubtitle, quality } = video;
-    return { player, url, sounds, subtitles, firstSubtitle, quality };
+    return { player, players: video.players || [player], url, sounds, subtitles, firstSubtitle, quality };
   } catch (err) {
     log("ERROR", `${entry.film.key}: ${err.message}`);
     return { error: err.reason || "serverDown" };

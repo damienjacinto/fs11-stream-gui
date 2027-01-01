@@ -69,7 +69,7 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
     ) {
         Column(Modifier.width(200.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AsyncImage(
-                model = season.image,
+                model = season.poster,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -82,7 +82,7 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
             Button(
                 onClick = { favorites.toggle(season) },
                 modifier = Modifier.fillMaxWidth().focusRequester(favorite),
-                enabled = !season.isWholeAnime, // a season is about to replace it
+                enabled = !season.isWhole, // a season is about to replace it
             ) {
                 Text(
                     stringResource(if (season in favorites) R.string.remove_favorite else R.string.add_favorite),

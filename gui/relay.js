@@ -5,9 +5,10 @@
 // each video.
 "use strict";
 const http = require("node:http");
-const { randomBytes } = require("node:crypto");
+const { randomBytes, createDecipheriv } = require("node:crypto");
 const { read, download, VideoError } = require("./source.js");
 const { chooseSound } = require("./sound.js");
+const { transmux } = require("./transmux.js");
 
 const PLAYLIST = "application/vnd.apple.mpegurl";
 // Lets the page of our window, or of a TV, read the answers
@@ -113,8 +114,19 @@ function createStore(referer) {
 
 const SUBTITLE_PIECES = 3; // loaded at once
 
-// `audio` is the sound to start with: "french" or "original"
-async function openVideo({ player, master, referer, signature, audio, isAnime }, log) {
+/** The 16-byte AES-128 IV for a segment: the one in the key line, or its sequence number. */
+function segmentIv(ivHex, sequence) {
+  if (ivHex) return Buffer.from(ivHex.replace(/^0x/i, "").padStart(32, "0"), "hex");
+  const iv = Buffer.alloc(16);
+  iv.writeUInt32BE(sequence >>> 0, 12);
+  return iv;
+}
+
+// `audio` is the sound to start with: "french" or "original". With `decrypt`,
+// the AES-128 pieces are deciphered here and the key is taken out of the
+// playlists: france.tv's key is free (no DRM), and a TV's player chokes on its
+// encrypted, demuxed stream while this computer's player does not.
+async function openVideo({ player, master, referer, signature, audio, isAnime, decrypt = false }, log) {
   const secret = randomBytes(16).toString("hex");
   const lines = (await read(master, referer)).split(/\r?\n/);
   // Only the best picture
@@ -127,6 +139,55 @@ async function openVideo({ player, master, referer, signature, audio, isAnime },
   const sounds = media.filter((track) => track.TYPE === "AUDIO" && best.AUDIO && track["GROUP-ID"] === best.AUDIO);
   const subtitles = media.filter((track) => track.TYPE === "SUBTITLES" && track.URI);
   const store = createStore(referer);
+  // Whether the pieces are fragmented MP4 (a media playlist had an init map).
+  // france.tv's Unified Streaming pieces have no extension, so the content type
+  // cannot be guessed from the address: a TV rejects fMP4 served as MPEG-TS.
+  let fragmentedMp4 = false;
+
+  // For `decrypt`: the AES-128 key and IV of each segment, by its address, and
+  // the key bytes once fetched.
+  const ciphers = new Map();
+  const keyBytes = new Map();
+  const keyOf = (url) => {
+    if (!keyBytes.has(url)) keyBytes.set(url, download(url, referer).then((bytes) => Buffer.from(bytes.subarray(0, 16))));
+    return keyBytes.get(url);
+  };
+
+  /** Note the key of each segment of a media playlist, to decipher it later. */
+  function noteKeys(list, base) {
+    let keyUrl = null;
+    let ivHex = null;
+    let sequence = 0;
+    for (const raw of list.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith("#EXT-X-MEDIA-SEQUENCE:")) sequence = parseInt(line.slice(22), 10) || 0;
+      else if (line.startsWith("#EXT-X-KEY:")) {
+        const { METHOD, URI, IV } = attributes(line);
+        keyUrl = METHOD === "AES-128" && URI ? sign(URI, base) : null;
+        ivHex = IV || null;
+      } else if (line && !line.startsWith("#")) {
+        if (keyUrl) ciphers.set(sign(line, base), { keyUrl, iv: segmentIv(ivHex, sequence) });
+        sequence++;
+      }
+    }
+  }
+
+  /** A piece deciphered if it is an encrypted segment, or as it comes. */
+  async function piece(url) {
+    const bytes = await store.get(url);
+    const cipher = decrypt ? ciphers.get(url) : null;
+    if (!cipher) return bytes;
+    const key = await keyOf(cipher.keyUrl);
+    try {
+      const decipher = createDecipheriv("aes-128-cbc", key, cipher.iv);
+      return Buffer.concat([decipher.update(bytes), decipher.final()]);
+    } catch (e) {
+      // Some segments are not PKCS7-padded
+      const decipher = createDecipheriv("aes-128-cbc", key, cipher.iv);
+      decipher.setAutoPadding(false);
+      return Buffer.concat([decipher.update(bytes), decipher.final()]);
+    }
+  }
 
   const sign = (uri, base) => {
     const url = new URL(uri, base);
@@ -166,13 +227,53 @@ async function openVideo({ player, master, referer, signature, audio, isAnime },
     return kept.get(key);
   }
 
-  async function mediaList(url, origin) {
-    const text = await once(url, async () => {
+  // The raw text of a media playlist, read once, noting its keys and pieces.
+  function rawList(url) {
+    return once(url, async () => {
       const list = await read(url, referer);
+      if (list.includes("#EXT-X-MAP")) fragmentedMp4 = true;
+      if (decrypt) noteKeys(list, url);
       store.addList(piecesOf(list).map(({ uri, start }) => ({ url: sign(uri, url), start })));
       return list;
     });
-    return localize(text, url, origin);
+  }
+
+  // The fMP4 init of a rendition, made from its first piece, kept once made.
+  const inits = new Map(); // by the list address
+  function initOf(listUrl) {
+    if (!inits.has(listUrl)) {
+      inits.set(listUrl, (async () => {
+        const list = await rawList(listUrl);
+        const [first] = piecesOf(list);
+        if (!first) throw new VideoError("noSource", "The rendition has no piece");
+        const { init } = await transmux(await piece(sign(first.uri, listUrl)));
+        return init;
+      })());
+      inits.get(listUrl).catch(() => inits.delete(listUrl));
+    }
+    return inits.get(listUrl);
+  }
+
+  async function mediaList(url, origin, forTv = false) {
+    const text = await rawList(url);
+    // Deciphered here, so the TV is not told the pieces are encrypted
+    const playlist = decrypt ? text.replace(/^#EXT-X-KEY:.*\r?\n/gm, "") : text;
+    let localized = localize(playlist, url, origin);
+    // A TV cannot combine france.tv's separate TS streams: give it fMP4 instead,
+    // with an init map before the first piece and a version that allows it. Added
+    // after localizing, so its own address is left alone.
+    if (forTv && decrypt) {
+      const map = `#EXT-X-MAP:URI="${origin}/${secret}/init/${Buffer.from(url).toString("base64url")}.mp4"`;
+      localized = /^#EXT-X-VERSION:\d+/m.test(localized)
+        ? localized.replace(/^#EXT-X-VERSION:\d+/m, "#EXT-X-VERSION:7")
+        : localized.replace(/^(#EXTM3U\r?\n)/, "$1#EXT-X-VERSION:7\n");
+      localized = /^#EXTINF:/m.test(localized)
+        ? localized.replace(/^(#EXTINF:)/m, `${map}\n$1`)
+        : localized.replace(/^(#EXTM3U\r?\n)/, `$1${map}\n`);
+      // The pieces are fMP4 now, not TS: a TV that reads the ".ts" would skip the map
+      localized = localized.replace(/(\/piece\/[A-Za-z0-9_-]+)\.ts\b/g, "$1.mp4");
+    }
+    return localized;
   }
 
   // The pieces of a subtitle track as one file, for a TV
@@ -249,13 +350,27 @@ async function openVideo({ player, master, referer, signature, audio, isAnime },
       res.writeHead(204, ANY_PAGE).end();
       return;
     }
+    const forTv = req.socket.localAddress !== "127.0.0.1";
     try {
       const url = Buffer.from(name.split(".")[0], "base64url").toString();
-      if (kind === "master") send(PLAYLIST, masterWith(parseInt(name, 10), origin));
-      else if (kind === "subtitles" && req.socket.localAddress === "127.0.0.1") await sendSubtitles(parseInt(name, 10), res);
-      else if (kind === "subtitles") send("text/vtt", await once(name, () => subtitleFile(parseInt(name, 10))));
-      else if (kind === "list") send(PLAYLIST, await mediaList(url, origin));
-      else send(/\.(mp4|m4s)$/.test(new URL(url).pathname) ? "video/mp4" : "video/mp2t", await store.get(url));
+      if (kind === "master") {
+        send(PLAYLIST, masterWith(parseInt(name, 10), origin));
+      } else if (kind === "subtitles" && req.socket.localAddress === "127.0.0.1") {
+        await sendSubtitles(parseInt(name, 10), res);
+      } else if (kind === "subtitles") {
+        send("text/vtt", await once(name, () => subtitleFile(parseInt(name, 10))));
+      } else if (kind === "init") {
+        send("video/mp4", await initOf(url)); // the fMP4 init of a rendition, for a TV
+      } else if (kind === "list") {
+        send(PLAYLIST, await mediaList(url, origin, forTv));
+      } else if (forTv && decrypt) {
+        // Remux the TS piece to fMP4 so the TV's player accepts it
+        const { data } = await transmux(await piece(url));
+        send("video/mp4", data);
+      } else {
+        const type = fragmentedMp4 || /\.(mp4|m4s)$/.test(new URL(url).pathname) ? "video/mp4" : "video/mp2t";
+        send(type, await piece(url));
+      }
     } catch (err) {
       if (err.name !== "AbortError") log("ERROR", `${player}, ${kind}: ${err.message}`);
       if (!res.headersSent) res.writeHead(502).end();
@@ -307,7 +422,8 @@ async function openVideo({ player, master, referer, signature, audio, isAnime },
         if (req.socket.remoteAddress === device) answer(req, res);
         else req.socket.destroy();
       }, ip);
-      const isMp4 = (await mediaList(sign(best.uri, master), shared.base)).includes("#EXT-X-MAP");
+      // Okoo is remuxed to fMP4 for the TV; otherwise ask the media playlist
+      const isMp4 = decrypt || (await mediaList(sign(best.uri, master), shared.base)).includes("#EXT-X-MAP");
       return { ...addresses(shared.base), isMp4 };
     },
     unshare() {

@@ -46,7 +46,7 @@ class SeriesViewModel(application: Application) : AndroidViewModel(application) 
         episodes = null
         failed = false
         loading?.cancel()
-        if (title.isWholeAnime) {
+        if (title.isWhole) {
             loading = viewModelScope.launch { openFirstSeason(title) }
             return
         }

@@ -25,8 +25,10 @@ npm start
 - **Anime**: a row for each source, French-Manga and Anime-Sama, sorted by newest or top
   rated and filtered by genre. *Settings* can turn one of the sources off. A click opens the seasons, the versions
   (VF/VOSTFR) and the episodes. VOSTFR starts with the French subtitles, when they are apart from the picture
-- **Children**: for now, made-up films and series that show what this side looks like; nothing
-  can be played until it has a site
+- **Children**: the cartoons, series and films of [Okoo](https://www.france.tv/enfants/), the free kids' offer of
+  France Télévisions: replays with no ads, that only play from France. Films and Series are filtered by age (3 to 5,
+  6 to 8 or 9 to 12 years). A programme opens at the season watched last, and only the episodes that can be played
+  now are listed
 - **Parental code**: in the *Application* section of the settings, a 4-digit code and a lock keep the app on Children: going to
   another side, changing profile and opening the settings ask for it each time. It is the same for all the
   profiles, but only on this device. If it is forgotten, the answer to a question of yours removes it
@@ -37,17 +39,20 @@ npm start
 - **Click a film**, or a series and then a season, a version (VF/VOSTFR) and an episode: it plays in
   a window of its own. Several can play at once, and they go on when the main window is closed
 - **In a video**: Space pauses, left and right skip 10 seconds, F is for full screen, M for the
-  sound and the mouse wheel for the volume. Up or down reaches the controls with a keyboard or a remote: audio, subtitles, volume, favorite
+  sound and the mouse wheel for the volume. Up or down reaches the controls with a keyboard or a remote: player, audio, subtitles, volume, favorite.
+  *Player* lists the players that have the video, and switches to another one from where it is
 - **Watching**: the films and series whose video you started in the last 15 days (or 5 or
   30, in *Settings*), the last one first. A series opens at the season and episode you played
   last. An unfinished film or episode can be resumed where it was stopped
-- **Progress**: a bar shows how much of a film or an episode was played, and ✓ those played to the end
+- **Progress**: a bar shows how much of a film or an episode was played, and ✓ those played to the end.
+  *Settings* can hide the films watched to the end from the lists and the searches (off by default)
 - **Favorites**: click the star of a title, or select it and press F or hold Enter (OK). For a
   series, each season is a favorite of its own; for Anime-Sama, the whole anime is. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
 - **Play on TV**: a button of the video plays it on a TV with Chromecast, on the same network. The window
   becomes its remote: pause, position, audio, subtitles, volume. A bar at the bottom of the main window also
-  has the main controls, to go on browsing meanwhile. The TV gets the video from the computer, which must stay on
+  has the main controls, to go on browsing meanwhile. The TV gets the video from the computer, which must stay on.
+  The next episode plays on the same TV, also if it closed its player at the end of the one before
 - **Keyboard / remote**: arrows move, Enter (OK) opens, Escape or Backspace goes back
 - **TV mode**: larger text, full screen, and videos open full screen (remembered at next start).
   F11 or Alt+Enter switches it on or off, Escape leaves it
@@ -95,13 +100,19 @@ for Uqload), chooses the best picture and the sound, and loads ahead.
 Anime-Sama has no such lists: `gui/anime-sama.js` reads the seasons, the episodes and their players in its pages
 (`AnimeSama.kt` in the Android TV app).
 
+For Okoo, the pages of france.tv/enfants list the programmes, the Yatta API of France Télévisions their episodes,
+and its player API gives the HLS address of each one, asked as Safari on iOS, with a service that signs it. Its
+pieces are encrypted with AES-128, whose key is given with them (there is no DRM): the app's player reads them as
+they are, and `gui/relay.js` deciphers them for a TV. The titles with DRM are left out.
+
 | File | |
 |------|--|
 | `gui/main.js` | Main process: the windows, and the messages between them |
 | `gui/index.html` | Main window: lists, search, favorites, profiles, settings |
 | `gui/player.html`, `player.js` | Window of a video |
 | `gui/parental.js` | Rules of the parental code, as in `Parental.kt` of the Android TV app |
-| `gui/children.js` | The made-up titles of the Children side, as in `Examples.kt` of the Android TV app |
+| `gui/okoo.js` | The lists, seasons and episodes of Okoo, for the Children side (`Okoo.kt` in the Android TV app) |
+| `gui/transmux.js` | Turns Okoo's pieces into MP4 for a TV with Chromecast, with [mux.js](https://github.com/videojs/mux.js) (`gui/vendor`) |
 | `gui/anime-sama.js` | Reads the lists, seasons and episodes of Anime-Sama |
 | `gui/source.js`, `relay.js`, `sound.js` | Find the video, relay it, choose its sound |
 | `gui/cast.js` | Finds the TVs and controls them |
@@ -115,7 +126,7 @@ Anime-Sama has no such lists: `gui/anime-sama.js` reads the seasons, the episode
 `android/` holds a native app for Android TV and Google TV (Android 8 or newer). It finds the
 videos itself and plays them with Media3. It has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload, VOE or
-Filemoon, or Luluvid for the anime, if that fails; those of Anime-Sama play from Vidmoly, then from VOE or Uqload. It has the same three sides: choose the name at the top left to go to another one. The settings have the same parental code to keep it on Children.
+Filemoon, or Luluvid for the anime, if that fails; those of Anime-Sama play from Vidmoly, then from VOE or Uqload. It has the same three sides: choose the name at the top left to go to another one, Children having the same titles of Okoo. The settings have the same parental code to keep it on Children.
 
 The films and series can be sorted by newest, top rated or most watched, with the row above the
 posters, and filtered by genre, or by country for the films. The anime and
@@ -131,8 +142,8 @@ series opens at the season and episode played last.
 The round button at the top right switches to another profile or adds one. Each has its own settings, favorites, *Watching* list and positions to
 resume; only the addresses of the sites are shared.
 
-The star next to the subtitles adds the film or season to the favorites, or removes it. The settings have the language, the theme, the audio of the films, the
-default order, an option to show details of the selected title, the player to try first (for each source of anime), the automatic backup, the site address and a reset of the favorites. Favorites
+The star next to the subtitles adds the film or season to the favorites, or removes it, and the button next to it switches to another player that has the video. The settings have the language, the theme, the audio of the films, the
+default order, an option to show details of the selected title, one to hide the films watched to the end, the player to try first (for each source of anime), the automatic backup, the site address and a reset of the favorites. Favorites
 and settings are separate from the desktop app's.
 
 To install it, copy `FS11Stream-AndroidTV.apk` from the

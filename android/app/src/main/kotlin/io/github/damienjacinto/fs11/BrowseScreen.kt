@@ -501,12 +501,15 @@ private fun SortRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            stringResource(R.string.sort_by),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Choice(orders, order, label = labels::getValue, onSelect = onSelect)
+        // Okoo has its own order only
+        if (orders.size > 1) {
+            Text(
+                stringResource(R.string.sort_by),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Choice(orders, order, label = labels::getValue, onSelect = onSelect)
+        }
         filter()
     }
 }
@@ -821,7 +824,7 @@ private fun TitleCard(
     ) {
         Box(Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.surfaceVariant)) {
             AsyncImage(
-                model = title.image,
+                model = title.poster,
                 contentDescription = null, // the name is right below
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

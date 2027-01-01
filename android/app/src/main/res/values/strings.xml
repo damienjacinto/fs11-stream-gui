@@ -6,7 +6,6 @@
     <string name="switch_app">Go to another side of the app</string>
     <string name="side_children">Children</string>
     <string name="search_children_hint">Search for a cartoon…</string>
-    <string name="example_only">This is an example: there is no video to play yet.</string>
     <string name="theme_honey">Honey</string>
     <string name="theme_peach">Peach</string>
     <string name="theme_sky">Sky</string>
@@ -18,6 +17,11 @@
     <string name="newest">Newest</string>
     <string name="top_rated">Top rated</string>
     <string name="most_watched">Most watched</string>
+    <string name="age">Age</string>
+    <string name="age_chosen">Age: %1$s ▾</string>
+    <string name="age_3_5">3 to 5 years</string>
+    <string name="age_6_8">6 to 8 years</string>
+    <string name="age_9_12">9 to 12 years</string>
     <string name="genre">Genre</string>
     <string name="genre_chosen">Genre: %1$s ▾</string>
     <string name="genre_isekai">Isekai</string>
@@ -76,6 +80,8 @@
     <string name="episodes_error">The episodes could not be loaded.</string>
     <string name="no_episodes">No episode available yet.</string>
     <string name="loading">Loading the video…</string>
+    <string name="player">Player</string>
+    <string name="player_chosen">Player: %1$s</string>
     <string name="trying_player">%1$s did not work. Trying %2$s…</string>
     <string name="resuming">Resuming at %1$s</string>
     <string name="no_video">This video cannot be played at the moment.</string>
@@ -121,6 +127,8 @@
     <string name="info">Film and series info</string>
     <string name="info_anime">Anime info</string>
     <string name="info_hint">Shows 5 titles per row, and details of the selected one on the right.</string>
+    <string name="hide_seen">Hide the films watched to the end</string>
+    <string name="hide_seen_hint">In the lists and the searches. They stay in Watching and Favorites.</string>
     <string name="info_error">The details could not be loaded.</string>
     <string name="minimum_age">%1$s+</string>
     <string name="no_description">No description.</string>

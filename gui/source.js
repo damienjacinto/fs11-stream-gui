@@ -212,6 +212,7 @@ async function findVideo(film, open, log) {
   const site = `https://${film.domain}/`;
   const order = film.order.filter((player) => embedOf(embeds, player));
   if (!order.length) throw new VideoError("noSource", "None of the chosen players has it");
+  const players = [...order]; // to switch to another one from the video
   // A version chosen for an episode says its sound
   const audio = film.episode ? (film.version === "vf" ? "french" : "original") : film.audio;
   let failure;
@@ -223,7 +224,7 @@ async function findVideo(film, open, log) {
         const bytes = await download(embed, site, { attempts, timeout: ANSWER_TIMEOUT });
         const video = await FINDERS[player](bytes.toString("utf8"), { embed, page: bytes.address, site, attempts });
         if (!video) throw Object.assign(new VideoError("noSource", "no video address in its page"), { isFinal: true });
-        return await open({ player, audio, isAnime: film.isAnime, ...video });
+        return Object.assign(await open({ player, audio, isAnime: film.isAnime, ...video }), { players });
       } catch (err) {
         log("ERROR", `${player}: ${err.message}`);
         failure = err;

@@ -89,6 +89,13 @@ enum class Provider(val label: String, vararg val ids: String) {
         }
 
         override fun findPlaylist(page: String): String? = null // it is not there
+    },
+
+    /** Okoo (france.tv): the "embed" is the address of the player API for the video, which signs it. */
+    OKOO("Okoo", "okoo") {
+        override fun findStream(embed: String, referer: String, http: Http): Stream? = okooStream(embed, http)
+
+        override fun findPlaylist(page: String): String? = null // not a page
     };
 
     /** The address of the HLS playlist in the player's page, or null. */

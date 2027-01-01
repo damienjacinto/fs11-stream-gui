@@ -27,12 +27,17 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import java.text.Collator
 
-/** The genre and the country of a list. Choosing one replaces the other; a last button removes it. */
+/** The genre and the country of a list, or the age on Children. Choosing one replaces the other; a last button removes it. */
 @Composable
 internal fun Filters(category: Category, filter: Filter?, onSelect: (Filter?) -> Unit) {
     val first = remember { FocusRequester() }
-    val genres = Genre.entries.filter { it.slug(category) != null }.associateWith { stringResource(it.label) }
-    FilterButton(R.string.genre, R.string.genre_chosen, genres, filter as? Genre, onSelect, Modifier.focusRequester(first))
+    if (category.side == Side.CHILDREN) {
+        val ages = KidsAge.entries.associateWith { stringResource(it.label) }
+        FilterButton(R.string.age, R.string.age_chosen, ages, filter as? KidsAge, onSelect, Modifier.focusRequester(first), isSorted = false)
+    } else {
+        val genres = Genre.entries.filter { it.slug(category) != null }.associateWith { stringResource(it.label) }
+        FilterButton(R.string.genre, R.string.genre_chosen, genres, filter as? Genre, onSelect, Modifier.focusRequester(first))
+    }
     if (category == Category.FILMS) {
         val countries = Country.entries.associateWith { stringResource(it.label) }
         FilterButton(R.string.country, R.string.country_chosen, countries, filter as? Country, onSelect)
@@ -60,6 +65,7 @@ private fun <T : Filter> FilterButton(
     chosen: T?,
     onSelect: (T?) -> Unit,
     modifier: Modifier = Modifier,
+    isSorted: Boolean = true, // by name, or as they come
 ) {
     var choosing by remember { mutableStateOf(false) }
     // Not in the dialog, which does not have the language chosen in the app
@@ -73,7 +79,7 @@ private fun <T : Filter> FilterButton(
     )
     if (choosing) {
         val collator = remember { Collator.getInstance() } // accents do not count
-        val sorted = labels.toList().sortedWith { a, b -> collator.compare(a.second, b.second) }
+        val sorted = labels.toList().let { if (isSorted) it.sortedWith { a, b -> collator.compare(a.second, b.second) } else it }
         Dialog(onDismissRequest = { choosing = false }, DialogProperties(usePlatformDefaultWidth = false)) {
             FilterChoice(name, listOf(null to all) + sorted, chosen) {
                 choosing = false
@@ -83,9 +89,10 @@ private fun <T : Filter> FilterButton(
     }
 }
 
+/** A pop-up of [options], the [chosen] one focused: for the filters, and the players of a video. */
 @OptIn(ExperimentalLayoutApi::class) // FlowRow
 @Composable
-private fun <T : Filter> FilterChoice(name: String, options: List<Pair<T?, String>>, chosen: T?, onSelect: (T?) -> Unit) {
+internal fun <T> FilterChoice(name: String, options: List<Pair<T?, String>>, chosen: T?, onSelect: (T?) -> Unit) {
     val current = remember { FocusRequester() }
     LaunchedEffect(Unit) { current.requestFocus() }
     Column(
@@ -117,6 +124,13 @@ private fun <T : Filter> FilterChoice(name: String, options: List<Pair<T?, Strin
 }
 
 @get:StringRes
+private val KidsAge.label
+    get() = when (this) {
+        KidsAge.AGE_3_5 -> R.string.age_3_5
+        KidsAge.AGE_6_8 -> R.string.age_6_8
+        KidsAge.AGE_9_12 -> R.string.age_9_12
+    }
+
 private val Genre.label
     get() = when (this) {
         Genre.ACTION -> R.string.genre_action

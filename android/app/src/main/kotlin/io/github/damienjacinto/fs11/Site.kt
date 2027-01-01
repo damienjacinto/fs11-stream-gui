@@ -12,17 +12,27 @@ import org.jsoup.parser.Parser
 
 /**
  * A film, or one season of a series. The lists of [AnimeSama] have whole anime,
- * and [part] is what it calls each season, at the end of the name.
+ * and [part] is what it calls each season, at the end of the name. Those of
+ * [Okoo] have whole programmes.
  */
 data class Title(val id: String, val name: String, val poster: String?, val isSeries: Boolean, val part: String? = null) {
     val isAnimeSama: Boolean get() = id.startsWith(ANIME_SAMA_ID)
     val isWholeAnime: Boolean get() = isAnimeSama && '/' !in id
+    val isOkoo: Boolean get() = id.startsWith(OKOO_ID)
+
+    /** A whole anime or programme, rather than one of its seasons. */
+    val isWhole: Boolean get() = isWholeAnime || id.startsWith("${OKOO_ID}p:")
 
     /** The number of the season, if the name has one or, on Anime-Sama, its address. */
     val season: Int? get() = (if (isAnimeSama) SEASON_PATH.find(id) else SEASON.find(name))?.groupValues?.get(1)?.toIntOrNull()
 
     /** The same for all the seasons of a series, which the site only links by their names. */
-    val seriesKey: String get() = if (isAnimeSama) id.substringBefore('/') else seriesName?.lowercase() ?: id
+    val seriesKey: String
+        get() = when {
+            isAnimeSama -> id.substringBefore('/')
+            isOkoo -> okooWholeId(id)
+            else -> seriesName?.lowercase() ?: id
+        }
 
     /** Without the season, or null if the name has none. */
     val seriesName: String?
@@ -139,7 +149,7 @@ enum class Genre(
         Category.SERIES -> series
         Category.ANIME -> anime
         Category.ANIME_SAMA -> animeSama
-        Category.CHILDREN_FILMS, Category.CHILDREN_SERIES -> name.takeIf { this in Examples.GENRES }
+        Category.CHILDREN_FILMS, Category.CHILDREN_SERIES -> null // by age instead
     }
 }
 
@@ -176,8 +186,12 @@ enum class Order(val field: String, val direction: String) {
     MOST_WATCHED("news_read", "desc");
 
     companion object {
-        /** Those of a side of the app: the anime are not sorted by how watched they are. */
-        fun of(side: Side) = if (side == Side.ANIME) entries - MOST_WATCHED else entries
+        /** Those of a side of the app: the anime are not sorted by how watched they are, and Okoo has its own order only. */
+        fun of(side: Side) = when (side) {
+            Side.STREAM -> entries
+            Side.ANIME -> entries - MOST_WATCHED
+            Side.CHILDREN -> listOf(NEWEST)
+        }
     }
 }
 
