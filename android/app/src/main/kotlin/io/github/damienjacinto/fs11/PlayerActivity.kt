@@ -153,10 +153,7 @@ class PlayerActivity : ComponentActivity() {
         buttons.addView(button, 0)
     }
 
-    /**
-     * Another player for the video, from where it is: a button next to the favorite one,
-     * when several have it, and a pop-up of them.
-     */
+    /** Another player for the video, from where it is: a button next to the favorite one, and a pop-up of those that have it. */
     private fun addPlayerButton() {
         val buttons = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls)
         playerButton = (layoutInflater.inflate(R.layout.favorite_button, buttons, false) as ImageButton).apply {
@@ -191,7 +188,7 @@ class PlayerActivity : ComponentActivity() {
     /** The button, with the players that have the video and the one playing it. */
     private fun showPlayers() {
         val playing = sources.firstOrNull()?.first
-        playerButton.isVisible = available.size > 1
+        playerButton.isVisible = available.isNotEmpty() // also with one, to see which plays it
         playerButton.contentDescription = playing?.let { getString(R.string.player_chosen, it.label) } ?: getString(R.string.player)
     }
 

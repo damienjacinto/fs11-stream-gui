@@ -524,6 +524,7 @@ function showSource() {
   fill($("subtitles"), [[-1, t("noSubtitles")], ...subtitleNames.map((name, i) => [i, name])], subtitle);
   showSubtitle();
   fill($("player"), available.map((name) => [name, NAMES[name] || name]), player);
+  $("player").hidden = !available.length; // also with one, to see which plays it
   $("details").textContent = [NAMES[player], quality].filter(Boolean).join(" · ");
 }
 
