@@ -15,8 +15,8 @@ class Favorites(private val settings: SharedPreferences) {
     var titles by mutableStateOf(readTitles(settings.getString(KEY, null)))
         private set
 
-    /** A whole anime is there with any of its seasons. */
-    operator fun contains(title: Title) = titles.any { it.id == title.id || (title.isWholeAnime && it.seriesKey == title.id) }
+    /** A whole anime or programme is there with any of its seasons. */
+    operator fun contains(title: Title) = titles.any { it.id == title.id || (title.isWhole && it.seriesKey == title.id) }
 
     fun toggle(title: Title) {
         val others = titles.filter { it.id != title.id }

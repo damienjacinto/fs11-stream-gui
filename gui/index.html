@@ -620,7 +620,7 @@
     const { embedOf } = require("./source.js");
     const animeSama = require("./anime-sama.js");
     const { isOfAnimeSama } = animeSama;
-    const children = require("./children.js");
+    const okoo = require("./okoo.js"); // the Children side
     const parental = require("./parental.js");
     const { THEMES, themeName, applyTheme, colorWith } = require("./themes.js");
 
@@ -679,7 +679,7 @@
     // has for each side; the others, such as those of the player, are common.
     const SIDES = ["stream", "anime", "children"];
     const sideName = (name) => t(`side_${name}`);
-    const DISPLAY_SETTINGS = ["language", "defaultOrder", "showInfo", "watchingDays"];
+    const DISPLAY_SETTINGS = ["language", "defaultOrder", "showInfo", "watchingDays", "hideSeen"];
     const PLAYBACK_SETTINGS = ["audio", "players"];
     const OWN_SETTINGS = ["favorites", "watching", "progress", "theme", "animeSources", "animeSamaPlayers", ...DISPLAY_SETTINGS, ...PLAYBACK_SETTINGS];
     let side = SIDES.includes(shared.app) ? shared.app : SIDES[0];
@@ -868,7 +868,7 @@
     }
 
     // Of the site that has this title
-    const domainOf = ({ id }, ofSide) => (isOfAnimeSama(id) ? new URL(animeSama.ORIGIN).host : siteDomain(ofSide));
+    const domainOf = ({ id }, ofSide) => (isOfAnimeSama(id) ? new URL(animeSama.ORIGIN).host : okoo.isOkoo(id) ? "www.france.tv" : siteDomain(ofSide));
     const readAnimeSama = (options) => (url) => fetchHtml(url, options);
 
     async function readAnnouncedDomain(url) {
@@ -916,7 +916,7 @@
     // --- Players -----------------------------------------------------------
     // The players of each site that the app can play, in the default order. The
     // user's order is a list of { id, enabled } in the settings.
-    const PLAYER_NAMES = { vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid", voe: "VOE", filmoon: "Filemoon", vidmoly: "Vidmoly" };
+    const PLAYER_NAMES = { okoo: "Okoo", vidzy: "Vidzy", uqload: "Uqload", luluvid: "Luluvid", voe: "VOE", filmoon: "Filemoon", vidmoly: "Vidmoly" };
     // Those of the site of this side, or of Anime-Sama, by the setting that has their order
     const sitePlayers = (key) => (key === "animeSamaPlayers" ? animeSama.PLAYERS
       : isAnime ? ["vidzy", "luluvid"] : ["vidzy", "uqload", "voe", "filmoon"]);
@@ -959,11 +959,11 @@
       const cards = [];
       for (const card of Array.isArray(saved) ? saved : []) {
         const id = String((card && card.id) || "");
-        if (!(/^\d+$/.test(id) || animeSama.isValidId(id) || children.isExample(id)) || cards.some((other) => other.id === id)) continue;
+        if (!(/^\d+$/.test(id) || animeSama.isValidId(id) || okoo.isOkoo(id)) || cards.some((other) => other.id === id)) continue;
         cards.push({
           id,
           title: String(card.title || ""),
-          poster: children.isExample(id) ? children.posterOf(id) : /^https:\/\//.test(card.poster) ? card.poster : "",
+          poster: /^https:\/\//.test(card.poster) ? card.poster : "",
           series: card.series === true,
           ...(card.part && { part: String(card.part) }),
           ...(Number.isFinite(card.at) && { at: card.at }),
@@ -974,16 +974,24 @@
       return cards;
     }
 
+    // What a favorite is saved as: a whole anime or programme rather than one of its seasons
+    const wholeIdOf = (id) => (okoo.isOkoo(id) ? okoo.wholeId(id) : animeSama.wholeId(id));
+
     function savedCard({ id, title, poster, series, part }) {
       return { id, title, poster: poster || "", series: Boolean(series), ...(part && { part }) };
     }
 
-    // The anime of a season of Anime-Sama, and any other card as it is
-    const wholeCard = (card) => (card.part
-      ? { id: animeSama.wholeId(card.id), title: seriesName(card), poster: card.poster, series: true } : card);
+    // The anime of a season of Anime-Sama, the programme of one of Okoo, and any other card as it is
+    const wholeCard = (card) => {
+      if (card.part) return { id: animeSama.wholeId(card.id), title: seriesName(card), poster: card.poster, series: true };
+      if (okoo.isOkoo(card.id) && wholeIdOf(card.id) !== card.id) {
+        return { id: wholeIdOf(card.id), title: seriesName(card) || card.title, poster: card.poster, series: true };
+      }
+      return card;
+    };
 
     function isFavorite(card) {
-      return favorites.some(({ id }) => id === animeSama.wholeId(card.id));
+      return favorites.some(({ id }) => id === wholeIdOf(card.id));
     }
 
     function toggleFavorite(chosen) {
@@ -999,7 +1007,7 @@
         renderFavorites();
       } else {
         for (const el of gridEl.querySelectorAll(".card")) {
-          if (animeSama.wholeId(el.dataset.id) === card.id) markFavorite(el, add);
+          if (wholeIdOf(el.dataset.id) === card.id) markFavorite(el, add);
         }
       }
       if (add && card === chosen && isOfAnimeSama(card.id)) loadPoster(card);
@@ -1080,7 +1088,7 @@
     // The same for all the seasons of a series, which the site only links by
     // their names
     function seriesKey(card) {
-      if (isOfAnimeSama(card.id || "")) return animeSama.wholeId(card.id);
+      if (isOfAnimeSama(card.id || "") || okoo.isOkoo(card.id)) return wholeIdOf(card.id);
       return seriesName(card).toLowerCase() || card.id;
     }
 
@@ -1270,7 +1278,6 @@
     const chosenFilters = {};
 
     function genreSlug(genre, cat) {
-      if (isOfChildren(cat)) return children.GENRES.includes(genre) ? genre : null;
       return GENRES[genre][cat === ANIME_SAMA ? 3 : cat === ANIME_CATEGORY ? 2 : cat === SERIES_CATEGORY ? 1 : 0];
     }
 
@@ -1297,8 +1304,8 @@
       topRated: ["rating", "desc"],
       mostWatched: ["news_read", "desc"],
     };
-    // The anime are not sorted by how watched they are
-    const sideOrders = () => Object.keys(ORDERS).filter((order) => !isAnime || order !== "mostWatched");
+    // The anime are not sorted by how watched they are, and Okoo has none: its own order only
+    const sideOrders = () => (side === "children" ? ["newest"] : Object.keys(ORDERS).filter((order) => !isAnime || order !== "mostWatched"));
     const readDefaultOrder = () => (sideOrders().includes(own.defaultOrder) ? own.defaultOrder : "newest");
     let defaultOrder = readDefaultOrder();
     let chosenOrders = {}; // by category, until the app is closed
@@ -1321,7 +1328,7 @@
 
     // A page of a category or of Anime-Sama, as { cards, hasMore }
     async function fetchTitles(cat, page, order, filter, options = {}) {
-      if (isOfChildren(cat)) return children.fetchTitles({ series: cat === CHILDREN_SERIES, order, genre: filter }, page);
+      if (isOfChildren(cat)) return okoo.fetchTitles({ series: cat === CHILDREN_SERIES, age: filter }, page);
       if (cat === ANIME_SAMA) {
         const choice = { order, genre: filter && genreSlug(filter, cat) };
         return animeSama.fetchTitles(choice, page, readAnimeSama(options));
@@ -1538,7 +1545,7 @@
     const INFO_PAUSE = 300; // ms on a title before its details are loaded
     const infoEl = document.getElementById("info");
     const knownDetails = new Map(); // by title
-    const detailsKey = ({ id }) => `${side}/${animeSama.wholeId(id)}`;
+    const detailsKey = ({ id }) => `${side}/${wholeIdOf(id)}`;
     let showInfo = own.showInfo === true;
     let infoCard = null; // the title selected
     let infoFailed = false;
@@ -1596,7 +1603,7 @@
       // Not for each title passed on the way to another
       infoTimer = setTimeout(async () => {
         try {
-          knownDetails.set(key, children.isExample(card.id) ? children.fetchDetails(card) : isOfAnimeSama(card.id)
+          knownDetails.set(key, okoo.isOkoo(card.id) ? await okoo.fetchDetails(card) : isOfAnimeSama(card.id)
             ? await animeSama.fetchDetails(card, readAnimeSama({ quiet: true }))
             : parseDetails(await fetchHtml(siteUrl(`/index.php?newsid=${card.id}`), { quiet: true })));
           if (infoCard === card) infoFailed = false;
@@ -1665,7 +1672,7 @@
       meta.classList.toggle("watched", Boolean(card.episode));
       if (card.episode) meta.dataset.episode = card.label || card.episode;
       const isSama = isOfAnimeSama(card.id);
-      meta.textContent = card.episode ? episodeName(meta.dataset.episode) : isSama || children.isExample(card.id) ? "" : `#${card.id}`;
+      meta.textContent = card.episode ? episodeName(meta.dataset.episode) : isSama || okoo.isOkoo(card.id) ? "" : `#${card.id}`;
       el.querySelector(".source").textContent = isSama ? "Anime-Sama" : "";
       markFavorite(el, isFavorite(card));
       showCardProgress(el, card.id);
@@ -1729,6 +1736,11 @@
     // gives the status text. Empty until page 1 is shown.
     let lists = [];
 
+    // The films watched to the end can be left out of the lists and searches (not
+    // of Watching and Favorites)
+    let hideSeen = own.hideSeen === true;
+    const unseen = (cards) => (hideSeen ? cards.filter((card) => card.series || !readProgress(card.id).isSeen) : cards);
+
     function startList(firstPage, fetchPage, describe, area = gridEl) {
       const list = {
         area,
@@ -1741,8 +1753,8 @@
         failed: false,
       };
       lists.push(list);
-      if (area === gridEl) renderCards(firstPage.cards);
-      else appendCards(firstPage.cards, area);
+      if (area === gridEl) renderCards(unseen(firstPage.cards));
+      else appendCards(unseen(firstPage.cards), area);
       if (focusResults && document.activeElement === searchBox) focusGrid();
       focusResults = false;
       setStatus(describe(list.seen.size), firstPage.cards.length ? "success" : "error");
@@ -1779,7 +1791,9 @@
         fresh.forEach((card) => current.seen.add(card.id));
         log("INFO", `Page ${page}: ${cards.length} cards, ${fresh.length} new, more=${hasMore}`);
         footer.remove();
-        appendCards(fresh, area);
+        const shown = unseen(fresh);
+        if (shown.length) area.querySelector(':scope > .loading [data-i18n="noTitles"], :scope > .loading[data-i18n="noTitles"]')?.remove();
+        appendCards(shown, area);
         current.page = page;
         current.hasMore = hasMore && cards.length > 0;
         setStatus(current.describe(current.seen.size), "success");
@@ -1839,7 +1853,7 @@
       for (const btn of sortEl.querySelectorAll("[data-order]")) btn.classList.toggle("active", btn.dataset.order === order);
       showLoading();
       setStatus(t("loadingCategory"));
-      const describe = (count) => (count ? t(isOfChildren(cat) ? "exampleItems" : "itemsLoaded", { count }) : t("noTitles"));
+      const describe = (count) => (count ? t("itemsLoaded", { count }) : t("noTitles"));
       if (cat === ANIME_CATEGORY && sources.length > 1) {
         showRows(load, {
           frenchManga: async (page) => {
@@ -1937,7 +1951,7 @@
     // Every season of a series, `card` included, as cards in order. The site
     // keeps one entry per season; they share a tag, found with the metadata.
     async function fetchSeasons(card, ofSide = side) {
-      if (children.isExample(card.id)) return children.fetchSeasons(card);
+      if (okoo.isOkoo(card.id)) return okoo.fetchSeasons(card);
       if (isOfAnimeSama(card.id)) return animeSama.fetchSeasons(card, readAnimeSama());
       if (ofSide === "anime") return fetchAnimeSeasons(card);
       const { meta } = JSON.parse(await fetchHtml(siteUrl(`/engine/ajax/film_api.php?id=${card.id}`, "stream")));
@@ -1991,7 +2005,7 @@
 
     // By version, as parseEpisodes gives them
     async function fetchEpisodes({ id }, ofSide = side, order = undefined) {
-      if (children.isExample(id)) return children.fetchEpisodes(id);
+      if (okoo.isOkoo(id)) return okoo.fetchEpisodes(id); // only those that can be played now
       if (isOfAnimeSama(id)) {
         const usable = order || enabledPlayers("animeSamaPlayers");
         return (await animeSama.fetchEpisodes(id, readAnimeSama()))
@@ -2020,6 +2034,7 @@
       if (versions.some(({ episodes }) => episodes.some((e) => e.number > number))) return null;
       const seasons = await fetchSeasons(card, ofSide);
       const season = isOfAnimeSama(card.id) ? animeSama.seasonAfter(card, seasons)
+        : okoo.isOkoo(card.id) ? okoo.seasonAfter(card, seasons)
         : seasons.find((other) => seasonNumber(other) === seasonNumber(card) + 1);
       if (!season) return null;
       const [first] = episodesOf(await load(season));
@@ -2063,8 +2078,8 @@
       close.focus();
       log("INFO", `openPicker: ${card.id}`);
 
-      // Anime-Sama lists whole anime: go to the season watched last, or the first one
-      if (animeSama.isWhole(card.id)) {
+      // Anime-Sama and Okoo list whole anime or programmes: go to the season watched last, or the first one
+      if (animeSama.isWhole(card.id) || okoo.isWhole(card.id)) {
         let found = [];
         try {
           found = await fetchSeasons(card);
@@ -2260,6 +2275,14 @@
                 <div class="versions" id="info-choice">
                   <button type="button" class="nav-btn" data-info="true" data-i18n="playerOn"></button>
                   <button type="button" class="nav-btn" data-info="false" data-i18n="playerOff"></button>
+                </div>
+              </div>
+              <div class="setting">
+                <div class="label" data-i18n="hideSeen"></div>
+                <div class="note" data-i18n="hideSeenHelp"></div>
+                <div class="versions" id="hide-seen-choice">
+                  <button type="button" class="nav-btn" data-hide="true" data-i18n="playerOn"></button>
+                  <button type="button" class="nav-btn" data-hide="false" data-i18n="playerOff"></button>
                 </div>
               </div>
               <div class="setting">
@@ -2514,6 +2537,7 @@
       }
 
       const ordersEl = form.querySelector("#orders");
+      ordersEl.closest(".setting").hidden = side === "children";
       for (const order of sideOrders()) {
         const button = document.createElement("button");
         button.type = "button";
@@ -2669,6 +2693,23 @@
           if (on === showInfo) return;
           setShowInfo(on);
           markInfo();
+        });
+      }
+
+      const hideButtons = form.querySelectorAll("#hide-seen-choice button");
+      const markHide = () => {
+        for (const button of hideButtons) button.classList.toggle("active", button.dataset.hide === String(hideSeen));
+      };
+      markHide();
+      for (const button of hideButtons) {
+        button.addEventListener("click", () => {
+          const on = button.dataset.hide === "true";
+          if (on === hideSeen) return;
+          hideSeen = on;
+          log("INFO", `Hide the films seen: ${on}`);
+          saveSetting("hideSeen", on);
+          markHide();
+          reloadList();
         });
       }
 
@@ -3036,6 +3077,7 @@
       document.documentElement.lang = language;
       translate(document);
       showInfo = own.showInfo === true;
+      hideSeen = own.hideSeen === true;
       document.documentElement.classList.toggle("with-info", showInfo);
       favorites = readCards(own.favorites);
       watchingDays = readWatchingDays();
@@ -3080,7 +3122,8 @@
       });
       document.getElementById("other-apps").replaceChildren(...others.flatMap((el, i) => (i ? ["·", el] : [el])));
       for (const btn of document.querySelectorAll(".cat-btn[data-side]")) btn.hidden = btn.dataset.side !== side;
-      for (const btn of sortEl.querySelectorAll("[data-order]")) btn.hidden = !sideOrders().includes(btn.dataset.order);
+      for (const btn of sortEl.querySelectorAll("[data-order]")) btn.hidden = side === "children" || !sideOrders().includes(btn.dataset.order);
+      sortEl.querySelector("span").hidden = side === "children";
       searchBox.dataset.i18nPlaceholder = { stream: "searchPlaceholder", anime: "searchAnime", children: "searchChildren" }[side];
       searchBox.placeholder = t(searchBox.dataset.i18nPlaceholder);
     }
@@ -3803,19 +3846,13 @@
     const videoKey = (card, episode, ofSide) => [ofSide, card.id, episode && episode.version, episode && episode.number].join("/");
     function launchStream(card, episode = null, from = 0) {
       const label = videoLabel(card, episode);
-      if (children.isExample(card.id)) {
-        addWatched(card, episode); // to see what Watching looks like
-        markWatchedEpisode();
-        setStatus(t("exampleOnly", { title: label }));
-        return;
-      }
       const key = videoKey(card, episode, side);
       if (videos.has(key)) {
         log("INFO", `launchStream: ${key} is already open`);
         ipcRenderer.send("show-player", key);
         return;
       }
-      const order = enabledPlayers(playersKey(card));
+      const order = okoo.isOkoo(card.id) ? ["okoo"] : enabledPlayers(playersKey(card)); // france.tv has its own
       const video = { card, episode, profile, label, order, side };
       videos.set(key, video);
       latest = key;
@@ -3938,7 +3975,7 @@
     });
 
     function isFavoriteOf(owner, ofSide, card) {
-      return readCards(ownOf(owner, ofSide).favorites).some(({ id }) => id === animeSama.wholeId(card.id));
+      return readCards(ownOf(owner, ofSide).favorites).some(({ id }) => id === wholeIdOf(card.id));
     }
 
     // The stars of the videos follow the favorites
@@ -3974,7 +4011,8 @@
     const genreBtn = document.getElementById("genre-btn");
     genreBtn.addEventListener("click", () => {
       const cat = activeCategory();
-      openFilter(genreBtn, "genre", Object.keys(GENRES).filter((genre) => genreSlug(genre, cat)));
+      if (isOfChildren(cat)) openFilter(genreBtn, "age", okoo.AGES);
+      else openFilter(genreBtn, "genre", Object.keys(GENRES).filter((genre) => genreSlug(genre, cat)));
     });
     const countryBtn = document.getElementById("country-btn");
     countryBtn.addEventListener("click", () => openFilter(countryBtn, "country", Object.keys(COUNTRIES)));
@@ -3991,7 +4029,8 @@
     function showFilters() {
       const cat = activeCategory();
       const filter = chosenFilters[cat];
-      for (const [button, kind, values] of [[genreBtn, "genre", GENRES], [countryBtn, "country", COUNTRIES]]) {
+      const ages = Object.fromEntries(okoo.AGES.map((age) => [age, true]));
+      for (const [button, kind, values] of [[genreBtn, isOfChildren(cat) ? "age" : "genre", isOfChildren(cat) ? ages : GENRES], [countryBtn, "country", COUNTRIES]]) {
         const isChosen = filter !== undefined && Object.hasOwn(values, filter);
         button.textContent = `${t(kind)}${t("colon")}${t(isChosen ? `${kind}_${filter}` : "all")} ▾`;
         button.classList.toggle("active", isChosen);
@@ -4016,7 +4055,7 @@
       translate(pickerEl);
       pickerEl.querySelector("button").addEventListener("click", closePicker);
       const names = values.map((value) => [value, t(`${kind}_${value}`)]);
-      names.sort((a, b) => a[1].localeCompare(b[1], language));
+      if (kind !== "age") names.sort((a, b) => a[1].localeCompare(b[1], language));
       const row = pickerEl.querySelector(".filters");
       const chosen = values.find((value) => value === chosenFilters[cat]);
       for (const [value, name] of [[undefined, t("all")], ...names]) {
@@ -4066,7 +4105,7 @@
       log("INFO", `doSearch(${q})`);
       // Of the site of this side
       const fetchPage = async (page, options = {}) => {
-        if (side === "children") return children.fetchTitles({ query: q }, page);
+        if (side === "children") return okoo.fetchTitles({ query: q }, page);
         if (isWide) return animeSama.fetchTitles({ query: q }, page, readAnimeSama());
         await domainReady();
         const html = await fetchHtml(siteUrl("/engine/ajax/search.php"), { form: { query: q, page }, ...options });

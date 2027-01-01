@@ -18,8 +18,8 @@ class SeriesActivity : ComponentActivity() {
             val id = requireNotNull(intent.getStringExtra(EXTRA_ID))
             val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
             val title = Title(id, name, intent.getStringExtra(EXTRA_POSTER), isSeries = true, part = intent.getStringExtra(EXTRA_PART))
-            // The lists of Anime-Sama have whole anime: go on with the last season watched
-            val season = if (title.isWholeAnime) watching.current(title) else title
+            // The lists of Anime-Sama and Okoo have whole series: go on with the last season watched
+            val season = if (title.isWhole) watching.current(title) else title
             watching[season]?.version?.let { model.version = it }
             model.open(season)
         }

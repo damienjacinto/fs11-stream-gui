@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class BrowseViewModel(application: Application) : AndroidViewModel(application) {
@@ -28,10 +29,13 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
         val order = order(category)
         val filter = filter(category)
         val label = listOfNotNull(category, filter).joinToString(" ")
-        return TitleList("$label by $order", viewModelScope, app.catalog(category)) { page -> titles(category, filter, order, page) }
+        return TitleList("$label by $order", viewModelScope, app.catalog(category), ::keep) { page -> titles(category, filter, order, page) }
     }
 
     fun list(category: Category): TitleList = lists.getValue(category)
+
+    /** Not the films watched to the end, if so set. */
+    private fun keep(title: Title) = !settings.hideSeen || title.isSeries || !app.progress.isSeen(videoKey(title.id, null))
 
     /** The sources of anime are in the same tab: they have the same order and filter. */
     private fun together(category: Category) = if (category.isAnime) ANIME_SOURCES else listOf(category)
@@ -101,6 +105,14 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         showSide()
+        // The films watched to the end are now left out, or back
+        viewModelScope.launch {
+            snapshotFlow { settings.hideSeen }.drop(1).collect {
+                reloadLists()
+                searched = null
+                search()
+            }
+        }
         // Search once the user stops typing
         viewModelScope.launch {
             snapshotFlow { query.text.toString() to settings.sources }.collectLatest {
@@ -124,7 +136,7 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
         results?.values?.forEach(TitleList::cancel)
         results = if (wanted.length < MIN_LENGTH) null else {
             sources.associateWith { source ->
-                TitleList("Search $source", viewModelScope, app.catalog(source)) { page -> search(wanted, page) }.also { it.loadMore() }
+                TitleList("Search $source", viewModelScope, app.catalog(source), ::keep) { page -> search(wanted, page) }.also { it.loadMore() }
             }
         }
     }

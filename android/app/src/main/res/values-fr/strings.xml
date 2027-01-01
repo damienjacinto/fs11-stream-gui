@@ -3,7 +3,6 @@
     <string name="switch_app">Aller à un autre côté de l\'application</string>
     <string name="side_children">Enfants</string>
     <string name="search_children_hint">Rechercher un dessin animé…</string>
-    <string name="example_only">C\'est un exemple : il n\'y a pas encore de vidéo.</string>
     <string name="theme_honey">Miel</string>
     <string name="theme_peach">Pêche</string>
     <string name="theme_sky">Ciel</string>
@@ -15,6 +14,11 @@
     <string name="newest">Nouveautés</string>
     <string name="top_rated">Mieux notés</string>
     <string name="most_watched">Plus regardés</string>
+    <string name="age">Âge</string>
+    <string name="age_chosen">Âge : %1$s ▾</string>
+    <string name="age_3_5">3 à 5 ans</string>
+    <string name="age_6_8">6 à 8 ans</string>
+    <string name="age_9_12">9 à 12 ans</string>
     <string name="genre">Genre</string>
     <string name="genre_chosen">Genre : %1$s ▾</string>
     <string name="genre_isekai">Isekai</string>
@@ -73,6 +77,8 @@
     <string name="episodes_error">Impossible de charger les épisodes.</string>
     <string name="no_episodes">Aucun épisode disponible pour le moment.</string>
     <string name="loading">Chargement de la vidéo…</string>
+    <string name="player">Lecteur</string>
+    <string name="player_chosen">Lecteur : %1$s</string>
     <string name="trying_player">%1$s n\'a pas fonctionné. Essai avec %2$s…</string>
     <string name="resuming">Reprise à %1$s</string>
     <string name="no_video">Cette vidéo ne peut pas être lue pour le moment.</string>
@@ -119,6 +125,8 @@
     <string name="info">Infos des films et séries</string>
     <string name="info_anime">Infos des animes</string>
     <string name="info_hint">Affiche 5 titres par ligne, et à droite les détails de celui choisi.</string>
+    <string name="hide_seen">Masquer les films vus jusqu’au bout</string>
+    <string name="hide_seen_hint">Dans les listes et les recherches. Ils restent dans Reprendre et Favoris.</string>
     <string name="info_error">Impossible de charger les détails.</string>
     <string name="minimum_age">%1$s+</string>
     <string name="no_description">Pas de description.</string>

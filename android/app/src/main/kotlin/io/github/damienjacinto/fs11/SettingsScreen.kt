@@ -209,10 +209,13 @@ private fun DisplayPage(first: Modifier, onDefaultOrder: (Order) -> Unit) {
     Setting(R.string.theme) {
         ThemeChoice(AppTheme.of(side), settings.theme, onSelect = settings::choose)
     }
-    Setting(R.string.default_order) {
-        Choice(Order.of(side), settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
+    if (orders.size > 1) {
+        Setting(R.string.default_order) {
+            Choice(Order.of(side), settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
+        }
     }
     Setting(if (isAnime) R.string.info_anime else R.string.info, R.string.info_hint) { OnOff(settings.showInfo, settings::chooseInfo) }
+    Setting(R.string.hide_seen, R.string.hide_seen_hint) { OnOff(settings.hideSeen, settings::chooseHideSeen) }
     Setting(R.string.watching, if (isAnime) R.string.watching_hint_anime else R.string.watching_hint) {
         Choice(Watching.DAYS, settings.watchingDays, label = days::getValue, onSelect = settings::chooseWatchingDays)
     }

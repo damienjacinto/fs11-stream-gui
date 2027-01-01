@@ -52,6 +52,9 @@ class Settings(private val saved: SharedPreferences, side: Side) {
 
     /** Whether the lists show the details of the title selected. */
     var showInfo by mutableStateOf(saved.getBoolean(SHOW_INFO, false))
+
+    /** The films watched to the end are left out of the lists and the searches. */
+    var hideSeen by mutableStateOf(saved.getBoolean(HIDE_SEEN, false))
         private set
 
     /** How long a title stays in the ones being watched. */
@@ -106,6 +109,11 @@ class Settings(private val saved: SharedPreferences, side: Side) {
         saved.edit { putBoolean(SHOW_INFO, value) }
     }
 
+    fun chooseHideSeen(value: Boolean) {
+        hideSeen = value
+        saved.edit { putBoolean(HIDE_SEEN, value) }
+    }
+
     fun chooseWatchingDays(value: Int) {
         watchingDays = value
         saved.edit { putInt(WATCHING_DAYS, value) }
@@ -128,6 +136,7 @@ class Settings(private val saved: SharedPreferences, side: Side) {
             for (key in TEXTS) from.getString(key, null)?.let { putString(key, it) }
             putBoolean(BACKUP, from.getBoolean(BACKUP, true))
             putBoolean(SHOW_INFO, from.getBoolean(SHOW_INFO, false))
+            putBoolean(HIDE_SEEN, from.getBoolean(HIDE_SEEN, false))
             putInt(WATCHING_DAYS, from.getInt(WATCHING_DAYS, Watching.DEFAULT_DAYS))
         }
 
@@ -141,6 +150,7 @@ class Settings(private val saved: SharedPreferences, side: Side) {
         private val TEXTS = listOf(LANGUAGE, THEME, AUDIO, DEFAULT_ORDER, FIRST_PLAYER, ANIME_SAMA_PLAYER, SOURCES_OFF)
         private const val BACKUP = "backup"
         private const val SHOW_INFO = "show_info"
+        private const val HIDE_SEEN = "hide_seen"
         private const val WATCHING_DAYS = "watching_days"
     }
 }

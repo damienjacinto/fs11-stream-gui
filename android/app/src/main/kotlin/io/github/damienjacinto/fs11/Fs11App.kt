@@ -49,19 +49,20 @@ class Fs11App : Application() {
         SiteSource.entries.associateWith { CurrentSite(it, getSharedPreferences(FIRST_SETTINGS, MODE_PRIVATE), WebHttp) }
     }
     private val animeSama = AnimeSama(WebHttp)
-    private val allDetails by lazy { (sites.values + animeSama + Examples).associateWith(::DetailsCache) }
+    private val okoo by lazy { Okoo(okooHosts(this)) }
+    private val allDetails by lazy { (sites.values + animeSama + okoo).associateWith(::DetailsCache) }
 
     // Those of this side
     private val source get() = if (isAnime) SiteSource.ANIME else SiteSource.STREAM
     val currentSite: CurrentSite get() = sites.getValue(source)
     fun catalog(category: Category): CatalogSource = when {
         category == Category.ANIME_SAMA -> animeSama
-        category.side == Side.CHILDREN -> Examples
+        category.side == Side.CHILDREN -> okoo
         else -> currentSite
     }
     fun catalog(title: Title): CatalogSource = when {
         title.isAnimeSama -> animeSama
-        title.isExample -> Examples
+        title.isOkoo -> okoo
         else -> currentSite
     }
     fun details(title: Title): DetailsCache = allDetails.getValue(catalog(title))
