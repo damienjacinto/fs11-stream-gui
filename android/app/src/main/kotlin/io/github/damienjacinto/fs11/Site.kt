@@ -64,15 +64,21 @@ enum class Version(val id: String, val label: String) {
 }
 
 /** The lists of the sites. [slug] names them in the address of their pages. */
-enum class Category(val slug: String, val isSeries: Boolean, val isAnime: Boolean = false) {
+enum class Category(val slug: String, val isSeries: Boolean, val side: Side = Side.STREAM) {
     FILMS("films", false),
     SERIES("s-tv", true),
 
     /** By season. The few films among them are the same for the site, with one episode. */
-    ANIME("manga-streaming-1", true, isAnime = true),
+    ANIME("manga-streaming-1", true, Side.ANIME),
 
     /** The other source of anime. */
-    ANIME_SAMA("", true, isAnime = true),
+    ANIME_SAMA("", true, Side.ANIME),
+
+    CHILDREN_FILMS("", false, Side.CHILDREN),
+    CHILDREN_SERIES("", true, Side.CHILDREN),
+    ;
+
+    val isAnime get() = side == Side.ANIME
 }
 
 /** What a list can be limited to. The site only takes one at a time. */
@@ -133,6 +139,7 @@ enum class Genre(
         Category.SERIES -> series
         Category.ANIME -> anime
         Category.ANIME_SAMA -> animeSama
+        Category.CHILDREN_FILMS, Category.CHILDREN_SERIES -> name.takeIf { this in Examples.GENRES }
     }
 }
 
@@ -170,7 +177,7 @@ enum class Order(val field: String, val direction: String) {
 
     companion object {
         /** Those of a side of the app: the anime are not sorted by how watched they are. */
-        fun of(isAnime: Boolean) = if (isAnime) entries - MOST_WATCHED else entries
+        fun of(side: Side) = if (side == Side.ANIME) entries - MOST_WATCHED else entries
     }
 }
 

@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">FS11 Stream</string>
-    <string name="brand" translatable="false">FS11</string>
     <string name="side_stream" translatable="false">Stream</string>
     <string name="side_anime" translatable="false">Anime</string>
-    <string name="anime_name" translatable="false">FS11 Anime</string>
-    <string name="switch_app">Switch between FS11 Stream and FS11 Anime</string>
+    <string name="switch_app">Go to another side of the app</string>
+    <string name="side_children">Children</string>
+    <string name="search_children_hint">Search for a cartoon…</string>
+    <string name="example_only">This is an example: there is no video to play yet.</string>
+    <string name="theme_honey">Honey</string>
+    <string name="theme_peach">Peach</string>
+    <string name="theme_sky">Sky</string>
+    <string name="theme_candy">Candy</string>
     <string name="search_anime_hint">Search for an anime…</string>
     <string name="films">Films</string>
     <string name="series">Series</string>
@@ -214,4 +219,39 @@
     <string name="country_turkish">Turkish</string>
     <string name="country_arabic">Arabic</string>
     <string name="reset_filter">Reset filter</string>
+
+    <string name="parental_code">Parental code</string>
+    <string name="parental_code_hint">4 digits, the same for all the profiles. A question of yours removes it if you forget it.</string>
+    <string name="parental_lock">Parental lock</string>
+    <string name="parental_lock_hint">Keeps the app on Children: leaving it, changing profile and opening the settings ask for the code. Turned off, the code is kept.</string>
+    <string name="create_code">Create a code</string>
+    <string name="change_code">Change the code</string>
+    <string name="to_stream">To go to Stream</string>
+    <string name="to_anime">To go to Anime</string>
+    <string name="to_change_profile">To change profile</string>
+    <string name="to_settings">To open the settings</string>
+    <string name="to_change_code">The current one, to change it</string>
+    <string name="to_unlock">To turn the lock off</string>
+    <string name="wrong_code">Wrong code</string>
+    <string name="too_many_tries">Too many tries. Wait %1$s s</string>
+    <string name="forgotten_code">Forgotten code?</string>
+    <string name="forgotten_help">The right answer removes the code.</string>
+    <string name="your_answer">Your answer</string>
+    <string name="wrong_answer">Wrong answer</string>
+    <string name="remove_the_code">Remove the code</string>
+    <string name="new_code">New code</string>
+    <string name="new_code_help">Choose 4 digits</string>
+    <string name="repeat_code">Again</string>
+    <string name="repeat_code_help">Type the same code</string>
+    <string name="codes_differ">The two codes were different. Try again.</string>
+    <string name="if_forgotten">If you forget the code</string>
+    <string name="if_forgotten_help">Choose a question that your child cannot answer: anyone can see it.</string>
+    <string name="your_question">Your question</string>
+    <string name="its_answer">Its answer</string>
+    <string name="both_needed">Both a question and an answer are needed.</string>
+    <string name="delete_digit">Delete the last digit</string>
+    <string name="settings_locked">The settings need the parental code.</string>
+    <string name="type_code">Type the code</string>
+    <string name="locked">Locked</string>
+    <string name="save">Save</string>
 </resources>

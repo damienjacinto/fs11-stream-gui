@@ -32,14 +32,14 @@ class SettingsTest {
 
     @Test
     fun `each side has its themes`() {
-        for (isAnime in listOf(false, true)) assertEquals(5, AppTheme.of(isAnime).size)
-        assertEquals(AppTheme.MIDNIGHT, AppTheme.of(isAnime = false).first())
-        assertEquals(AppTheme.JADE, AppTheme.of(isAnime = true).first())
+        for (side in Side.entries) assertEquals(5, AppTheme.of(side).size)
+        assertEquals(listOf(AppTheme.MIDNIGHT, AppTheme.JADE, AppTheme.HONEY), Side.entries.map { AppTheme.of(it).first() })
         // The desktop app has the same colors
-        val (stream, anime) = File("../../gui/themes.js").readText().substringAfter("  stream: {").split("  anime: {")
+        val themes = File("../../gui/themes.js").readText()
         for (theme in AppTheme.entries) {
-            val name = theme.name.lowercase().removeSuffix("_anime")
-            val line = (if (theme.isAnime) anime else stream).lines().single { it.trim().startsWith("$name: {") }
+            val side = theme.side.name.lowercase()
+            val name = theme.name.lowercase().removeSuffix("_$side")
+            val line = themes.substringAfter("  $side: {").lines().first { it.trim().startsWith("$name: {") }
             for (color in listOf(theme.background, theme.surface, theme.line, theme.accent, theme.muted)) {
                 val code = "#%06x".format(color.toArgb() and 0xFFFFFF)
                 assertTrue("$theme $code", code in line)

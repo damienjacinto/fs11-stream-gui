@@ -82,8 +82,8 @@ class SiteTest {
 
     @Test
     fun `the anime are not sorted by how watched they are`() {
-        assertEquals(listOf(Order.NEWEST, Order.TOP_RATED, Order.MOST_WATCHED), Order.of(isAnime = false))
-        assertEquals(listOf(Order.NEWEST, Order.TOP_RATED), Order.of(isAnime = true))
+        assertEquals(listOf(Order.NEWEST, Order.TOP_RATED, Order.MOST_WATCHED), Order.of(Side.STREAM))
+        assertEquals(listOf(Order.NEWEST, Order.TOP_RATED), Order.of(Side.ANIME))
     }
 
     @Test

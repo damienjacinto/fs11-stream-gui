@@ -16,14 +16,14 @@ enum class Language(val tag: String?, val label: String?) {
     FRENCH("fr", "Français"),
 }
 
-/** What the user chose on the settings screen, for one side of the app, [isAnime] being which one. */
-class Settings(private val saved: SharedPreferences, isAnime: Boolean) {
-    private val players = Provider.of(isAnime)
+/** What the user chose on the settings screen, for one side of the app. */
+class Settings(private val saved: SharedPreferences, side: Side) {
+    private val players = Provider.of(isAnime = side == Side.ANIME)
 
     var language by mutableStateOf(read(LANGUAGE, Language.AUTOMATIC))
         private set
 
-    var theme by mutableStateOf(themeIn(saved, isAnime))
+    var theme by mutableStateOf(themeIn(saved, side))
         private set
 
     /** The sound of the films. */
@@ -31,7 +31,7 @@ class Settings(private val saved: SharedPreferences, isAnime: Boolean) {
         private set
 
     /** How the lists are sorted until the user chooses otherwise. */
-    var defaultOrder by mutableStateOf(read(DEFAULT_ORDER, Order.NEWEST).takeIf { it in Order.of(isAnime) } ?: Order.NEWEST)
+    var defaultOrder by mutableStateOf(read(DEFAULT_ORDER, Order.NEWEST).takeIf { it in Order.of(side) } ?: Order.NEWEST)
         private set
 
     /** The player to try first. */
@@ -118,12 +118,12 @@ class Settings(private val saved: SharedPreferences, isAnime: Boolean) {
 
     companion object {
         /** The theme that these settings have for a side of the app. */
-        fun themeIn(saved: SharedPreferences, isAnime: Boolean): AppTheme {
+        fun themeIn(saved: SharedPreferences, side: Side): AppTheme {
             val name = saved.getString(THEME, null)
-            return AppTheme.of(isAnime).run { find { it.name == name } ?: first() }
+            return AppTheme.of(side).run { find { it.name == name } ?: first() }
         }
 
-        /** For a new profile, or for the anime side of one, to start with. */
+        /** For a new profile, or for another side of one, to start with. */
         fun copy(from: SharedPreferences, to: SharedPreferences) = to.edit {
             for (key in TEXTS) from.getString(key, null)?.let { putString(key, it) }
             putBoolean(BACKUP, from.getBoolean(BACKUP, true))

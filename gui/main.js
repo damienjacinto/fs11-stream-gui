@@ -160,6 +160,8 @@ ipcMain.on("show-player", (event, key) => {
   if (window?.isMinimized()) window.restore();
   window?.focus();
 });
+// The controls of the main window, for a video on a TV
+ipcMain.on("remote", (event, key, action, value) => playerWithKey(key)?.window.webContents.send("remote", action, value));
 ipcMain.on("close-player", (event, key) => playerWithKey(key)?.window.close());
 ipcMain.on("favorite", (event, key, isFavorite) => playerWithKey(key)?.window.webContents.send("favorite", isFavorite));
 

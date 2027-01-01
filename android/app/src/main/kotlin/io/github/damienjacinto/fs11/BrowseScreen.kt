@@ -3,7 +3,9 @@ package io.github.damienjacinto.fs11
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -49,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -64,7 +65,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,9 +73,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
@@ -98,7 +103,9 @@ private const val WIDE_COLUMNS_WITH_INFO = 3
 private val HEADING = 20.dp // the name of a source
 private val GAP = 16.dp // between titles
 private val NAME_PADDING = 8.dp
-private val APP_PADDING = 7.dp // around the name of the app
+private val SIDE_HEIGHT = 40.dp // of the icon of this side of the app
+private val SIDE_WIDTH = 165.dp // with its name and those of the others
+private val SIDE_PADDING = 6.dp
 
 /** Scrolls by just enough to show the whole title selected, so that only full rows are on screen. */
 private class FullRows(private val margin: Float) : BringIntoViewSpec {
@@ -113,6 +120,8 @@ private enum class Section(@param:StringRes val label: Int, val category: Catego
     FILMS(R.string.films, Category.FILMS),
     SERIES(R.string.series, Category.SERIES),
     ANIME(R.string.side_anime, Category.ANIME),
+    CHILDREN_FILMS(R.string.films, Category.CHILDREN_FILMS),
+    CHILDREN_SERIES(R.string.series, Category.CHILDREN_SERIES),
     SEARCH(R.string.search),
     WATCHING(R.string.watching),
     FAVORITES(R.string.favorites),
@@ -121,7 +130,7 @@ private enum class Section(@param:StringRes val label: Int, val category: Catego
 
     companion object {
         /** Those of one side of the app. */
-        fun of(isAnime: Boolean) = entries.filter { it.category == null || it.category.isAnime == isAnime }
+        fun of(side: Side) = entries.filter { it.category == null || it.category.side == side }
     }
 }
 
@@ -135,8 +144,8 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
     var choosingProfile by rememberSaveable { mutableStateOf(false) }
     var start by remember { mutableStateOf(Start.TAB) }
     // Each profile starts at the first tab, at the top of the lists, and so does each side of the app
-    key(app.profiles.current.id, app.isAnime) {
-        var section by rememberSaveable { mutableStateOf(Section.of(app.isAnime).first()) }
+    key(app.profiles.current.id, app.side) {
+        var section by rememberSaveable { mutableStateOf(Section.of(app.side).first()) }
         val scroll = remember { Section.entries.associateWith { LazyGridState() } }
         val rowScroll = remember { ANIME_SOURCES.associateWith { LazyListState() } }
         if (!choosingProfile) {
@@ -144,7 +153,7 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
                 section, { section = it }, scroll, rowScroll, model, onOpen, start,
                 onSwitch = {
                     start = Start.APP // to be able to come back at once
-                    app.switchSide()
+                    app.goTo(it)
                     model.showSide()
                 },
                 onProfiles = {
@@ -160,6 +169,8 @@ fun BrowseScreen(onOpen: (Title) -> Unit, model: BrowseViewModel = viewModel()) 
             )
         }
     }
+    // The parental code is needed again once the app was left
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (app.isLocked) choosingProfile = false }
     if (choosingProfile) {
         // Out of the key, so that nothing moves until the user leaves it
         ProfilesScreen(
@@ -184,16 +195,33 @@ private fun Sections(
     model: BrowseViewModel,
     onOpen: (Title) -> Unit,
     start: Start,
-    onSwitch: () -> Unit,
+    onSwitch: (Side) -> Unit,
     onProfiles: () -> Unit,
     onProfileDeleted: () -> Unit,
 ) {
-    val isAnime = LocalContext.current.isAnime
-    val sections = remember { Section.of(isAnime) }
+    val side = LocalContext.current.side
+    val sections = remember { Section.of(side) }
     val tabs = remember { Section.entries.associateWith { FocusRequester() } }
     val profile = remember { FocusRequester() }
     val app = remember { FocusRequester() }
     var inGrid by remember { mutableStateOf(false) }
+
+    // What waits for the parental code, and why it does
+    val context = LocalContext.current
+    var asked by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
+    fun unlocked(@StringRes reason: Int, action: () -> Unit) {
+        if (context.isLocked) asked = reason to action else action()
+    }
+    asked?.let { (reason, action) -> AskCode(reason, onAllowed = action, onDismiss = { asked = null }) }
+    // Until the user leaves the settings, or the app. A code created there does not close them.
+    var showSettings by remember(section) { mutableStateOf(!context.isLocked) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { showSettings = !context.isLocked }
+    val openSettings = {
+        unlocked(R.string.to_settings) {
+            tabs.getValue(Section.SETTINGS).requestFocus() // the button goes away
+            showSettings = true
+        }
+    }
 
     LaunchedEffect(Unit) {
         when (start) {
@@ -216,7 +244,10 @@ private fun Sections(
             horizontalArrangement = Arrangement.spacedBy(32.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppButton(isAnime, onSwitch, Modifier.focusRequester(app))
+            SideButton(
+                onSelect = { unlocked(it.reason) { onSwitch(it) } },
+                Modifier.focusRequester(app),
+            )
             TabRow(
                 selectedTabIndex = sections.indexOf(section),
                 modifier = Modifier.focusRestorer(tabs.getValue(section)),
@@ -225,18 +256,22 @@ private fun Sections(
                     Tab(
                         selected = entry == section,
                         onFocus = { onSection(entry) },
+                        onClick = { if (entry == Section.SETTINGS && !showSettings) openSettings() },
                         modifier = Modifier.focusRequester(tabs.getValue(entry)),
                     ) {
-                        Text(
-                            stringResource(entry.label),
+                        Row(
                             Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(entry.label), style = MaterialTheme.typography.titleSmall)
+                            if (entry == Section.SETTINGS && context.isLocked) Lock(12.dp)
+                        }
                     }
                 }
             }
             Spacer(Modifier.weight(1f))
-            ProfileButton(onProfiles, Modifier.focusRequester(profile))
+            ProfileButton({ unlocked(R.string.to_change_profile, onProfiles) }, Modifier.focusRequester(profile))
         }
         // A new grid for each list, so that none inherits the focus of another
         key(section) {
@@ -246,7 +281,13 @@ private fun Sections(
                     Section.SEARCH -> {
                         TextInput(
                             text = model.query,
-                            hint = stringResource(if (isAnime) R.string.search_anime_hint else R.string.search_hint),
+                            hint = stringResource(
+                                when (side) {
+                                    Side.STREAM -> R.string.search_hint
+                                    Side.ANIME -> R.string.search_anime_hint
+                                    Side.CHILDREN -> R.string.search_children_hint
+                                },
+                            ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             onDone = model::search,
                             modifier = Modifier.padding(horizontal = EDGE_X, vertical = 8.dp),
@@ -269,7 +310,7 @@ private fun Sections(
                     }
                     Section.WATCHING -> WatchingGrid(state, onOpen)
                     Section.FAVORITES -> FavoritesGrid(state, onOpen)
-                    Section.SETTINGS -> SettingsScreen(
+                    Section.SETTINGS -> if (!showSettings) LockedSettings(openSettings) else SettingsScreen(
                         onSiteChanged = model::reload,
                         onProfileDeleted = onProfileDeleted,
                         onDefaultOrder = {
@@ -316,43 +357,120 @@ private fun Sections(
     }
 }
 
+/** Why the parental code is asked to go to this side. */
+@get:StringRes
+private val Side.reason
+    get() = when (this) {
+        Side.STREAM -> R.string.to_stream
+        Side.ANIME -> R.string.to_anime
+        Side.CHILDREN -> R.string.parental_code // never asked
+    }
+
+@Composable
+private fun Lock(size: Dp) = Icon(
+    painterResource(R.drawable.lock),
+    contentDescription = stringResource(R.string.locked),
+    modifier = Modifier.size(size),
+    tint = MaterialTheme.colorScheme.primary,
+)
+
+/** In place of the settings, until the parental code is typed. */
+@Composable
+private fun LockedSettings(onOpen: () -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(top = 96.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+) {
+    Lock(40.dp)
+    Text(stringResource(R.string.settings_locked), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Button(onClick = onOpen) { Text(stringResource(R.string.type_code)) }
+}
+
 /**
- * The name of this side of the app over that of the other one, to go there. It
- * takes the room of the name on one line, the same on both sides, so that the
+ * The icon and the name of this side of the app, over those of the others. It opens
+ * a menu to go to one of them. It takes the same room on all the sides, so that the
  * tabs stay in place.
  */
 @Composable
-private fun AppButton(isAnime: Boolean, onClick: () -> Unit, modifier: Modifier) = Box(contentAlignment = Alignment.CenterStart) {
-    Text(
-        stringResource(R.string.app_name),
-        Modifier.alpha(0f).clearAndSetSemantics {},
-        fontWeight = FontWeight.Bold,
-        style = MaterialTheme.typography.titleLarge,
-    )
+private fun SideButton(onSelect: (Side) -> Unit, modifier: Modifier) = Box(Modifier.size(SIDE_WIDTH, SIDE_HEIGHT)) {
+    var isOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
-    val stream = stringResource(R.string.side_stream)
-    val anime = stringResource(R.string.side_anime)
+    val shape = RoundedCornerShape(10.dp)
+    // Not in the menu, which does not have the language chosen in the app
+    val names = Side.entries.associateWith { stringResource(it.label) }
     Card(
-        onClick = onClick,
-        // The text stays aligned with the lists
-        modifier = Modifier.matchParentSize().wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = -APP_PADDING).then(modifier),
+        onClick = { isOpen = true },
+        // The icon stays aligned with the lists
+        modifier = Modifier.wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = -SIDE_PADDING).then(modifier),
         shape = CardDefaults.shape(shape),
         colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = colors.surfaceVariant),
         border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, colors.border), shape = shape)),
         scale = CardDefaults.scale(focusedScale = 1f),
     ) {
         Row(
-            Modifier.padding(horizontal = APP_PADDING, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.padding(start = SIDE_PADDING, end = 9.dp, top = 5.dp, bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NamePart(stringResource(R.string.brand), 31.sp, colors.primary)
+            Image(painterResource(context.side.icon), contentDescription = null, Modifier.size(SIDE_HEIGHT))
             Column {
-                NamePart(if (isAnime) anime else stream, 19.sp, colors.primary)
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.switch_app), stringResource(R.string.switch_app), Modifier.size(12.dp), tint = colors.tertiary)
-                    NamePart(if (isAnime) stream else anime, 12.5.sp, colors.tertiary)
+                NamePart(names.getValue(context.side), 21.sp, colors.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    context.otherThemes.entries.forEachIndexed { i, (side, theme) ->
+                        if (i == 0 && context.isLocked) Lock(12.dp)
+                        else if (i == 0) Icon(painterResource(R.drawable.switch_app), stringResource(R.string.switch_app), Modifier.size(12.dp), tint = theme.accent)
+                        else NamePart("·", 12.5.sp, colors.onSurfaceVariant)
+                        NamePart(names.getValue(side), 12.5.sp, theme.accent)
+                    }
+                }
+            }
+        }
+    }
+    if (isOpen) {
+        val below = with(LocalDensity.current) { IntOffset(-SIDE_PADDING.roundToPx(), (SIDE_HEIGHT + 12.dp).roundToPx()) }
+        Popup(offset = below, onDismissRequest = { isOpen = false }, properties = PopupProperties(focusable = true)) {
+            SideMenu(names, context.side, context.isLocked) {
+                isOpen = false
+                if (it != context.side) onSelect(it)
+            }
+        }
+    }
+}
+
+/** The sides, starting on the first one that is not on screen, unless it needs the parental code. */
+@Composable
+private fun SideMenu(names: Map<Side, String>, current: Side, isLocked: Boolean, onSelect: (Side) -> Unit) {
+    val first = remember { FocusRequester() }
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    val start = if (isLocked) current else current.others.first()
+    LaunchedEffect(Unit) { first.requestFocus() }
+    Column(
+        Modifier
+            .width(220.dp)
+            .popup()
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (side in Side.entries) {
+            Card(
+                onClick = { onSelect(side) },
+                modifier = Modifier.fillMaxWidth().then(if (side == start) Modifier.focusRequester(first) else Modifier),
+                shape = CardDefaults.shape(shape),
+                colors = CardDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = colors.surfaceVariant),
+                border = CardDefaults.border(focusedBorder = Border(BorderStroke(3.dp, colors.border), shape = shape)),
+                scale = CardDefaults.scale(focusedScale = 1f),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(painterResource(side.icon), contentDescription = null, Modifier.size(32.dp))
+                    Text(names.getValue(side), Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
+                    if (side != current && isLocked) Lock(16.dp)
+                    if (side == current) Text("✓", color = colors.primary, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -375,7 +493,7 @@ private fun SortRow(
     onSelect: (Order) -> Unit,
     filter: @Composable () -> Unit,
 ) {
-    val orders = Order.of(LocalContext.current.isAnime)
+    val orders = Order.of(LocalContext.current.side)
     val labels = orders.associateWith { stringResource(it.label) }
     Row(
         // With a filter, some languages need more than the width of the screen
@@ -703,7 +821,7 @@ private fun TitleCard(
     ) {
         Box(Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.surfaceVariant)) {
             AsyncImage(
-                model = title.poster,
+                model = title.image,
                 contentDescription = null, // the name is right below
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

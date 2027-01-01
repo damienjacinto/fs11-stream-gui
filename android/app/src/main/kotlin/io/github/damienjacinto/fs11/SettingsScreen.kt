@@ -64,13 +64,19 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 
-/** The pages that are the same for both sides of the app come first. */
+/** The pages that are the same for all the sides of the app come first. */
 private enum class Page(@param:StringRes val label: Int) {
     PROFILE(R.string.profile),
     APP(R.string.application),
     DISPLAY(R.string.display),
     FAVORITES(R.string.favorites),
     PLAYBACK(R.string.playback),
+    ;
+
+    companion object {
+        /** Those of one side of the app: Children has no players yet. */
+        fun of(side: Side) = if (side == Side.CHILDREN) entries - PLAYBACK else entries
+    }
 }
 
 /** What the user can choose, by page; each choice applies at once. */
@@ -78,6 +84,7 @@ private enum class Page(@param:StringRes val label: Int) {
 fun SettingsScreen(onSiteChanged: () -> Unit, onProfileDeleted: () -> Unit, onDefaultOrder: (Order) -> Unit) {
     var page by rememberSaveable { mutableStateOf(Page.PROFILE) }
     val favorites = LocalContext.current.favorites
+    val side = LocalContext.current.side
     val items = remember { Page.entries.associateWith { FocusRequester() } }
     val first = remember(page) { FocusRequester() } // the first control of the page
     Row(
@@ -96,14 +103,16 @@ fun SettingsScreen(onSiteChanged: () -> Unit, onProfileDeleted: () -> Unit, onDe
             Modifier.width(180.dp).focusRestorer(items.getValue(page)).focusGroup(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (entry in Page.entries) {
+            for (entry in Page.of(side)) {
                 if (entry == Page.DISPLAY) SideLine()
                 PageItem(
                     stringResource(entry.label),
                     isSelected = entry == page,
                     onFocus = { page = entry },
-                    // Without favorites, their page has nothing to select
-                    onClick = { if (entry != Page.FAVORITES || favorites.titles.isNotEmpty()) first.requestFocus() },
+                    onClick = {
+                        // Without favorites, their page has nothing to select
+                        if (entry != Page.FAVORITES || favorites.titles.isNotEmpty()) first.requestFocus()
+                    },
                     modifier = Modifier.focusRequester(items.getValue(entry)),
                 )
             }
@@ -142,7 +151,7 @@ private fun SideLine() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            stringResource(if (LocalContext.current.isAnime) R.string.side_anime else R.string.side_stream),
+            stringResource(LocalContext.current.side.label),
             color = color,
             fontWeight = FontWeight.Bold,
             style = MaterialTheme.typography.labelMedium,
@@ -195,12 +204,13 @@ private fun DisplayPage(first: Modifier, onDefaultOrder: (Order) -> Unit) {
         Choice(Language.entries, settings.language, label = { it.label ?: automatic }, onSelect = settings::choose, modifier = first)
     }
     val isAnime = LocalContext.current.isAnime
-    val orders = Order.of(isAnime).associateWith { stringResource(it.label) }
+    val side = LocalContext.current.side
+    val orders = Order.of(side).associateWith { stringResource(it.label) }
     Setting(R.string.theme) {
-        ThemeChoice(AppTheme.of(isAnime), settings.theme, onSelect = settings::choose)
+        ThemeChoice(AppTheme.of(side), settings.theme, onSelect = settings::choose)
     }
     Setting(R.string.default_order) {
-        Choice(Order.of(isAnime), settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
+        Choice(Order.of(side), settings.defaultOrder, label = orders::getValue, onSelect = onDefaultOrder)
     }
     Setting(if (isAnime) R.string.info_anime else R.string.info, R.string.info_hint) { OnOff(settings.showInfo, settings::chooseInfo) }
     Setting(R.string.watching, if (isAnime) R.string.watching_hint_anime else R.string.watching_hint) {
@@ -297,7 +307,12 @@ private fun PlaybackPage(first: Modifier) {
 private fun AppPage(first: Modifier, onSiteChanged: () -> Unit) {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
-    Setting(R.string.site_address, R.string.site_address_hint, isOwn = true) { SiteAddress(onSiteChanged, first) }
+    // Children has no site yet
+    val hasSite = context.side != Side.CHILDREN
+    if (hasSite) {
+        Setting(R.string.site_address, R.string.site_address_hint, isOwn = true) { SiteAddress(onSiteChanged, first) }
+    }
+    ParentalSettings(if (hasSite) Modifier else first)
     Setting(R.string.about) { Hint(stringResource(R.string.version, version)) }
 }
 
@@ -340,6 +355,32 @@ private fun ProfileName(modifier: Modifier) {
     )
     val saved = cleanName(typed.text.toString()) == profiles.current.name
     Hint(stringResource(if (saved) R.string.rename_hint else R.string.not_saved_hint))
+}
+
+/** The parental code, and whether it is asked for. */
+@Composable
+private fun ParentalSettings(first: Modifier) {
+    val parental = LocalContext.current.parental
+    var isCreating by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
+    val create = { isCreating = true }
+    Setting(R.string.parental_code, R.string.parental_code_hint) {
+        Button(onClick = { if (parental.hasCode) asked = R.string.to_change_code to create else create() }, modifier = first) {
+            Text(stringResource(if (parental.hasCode) R.string.change_code else R.string.create_code))
+        }
+    }
+    Setting(R.string.parental_lock, R.string.parental_lock_hint) {
+        OnOff(parental.isOn) { on ->
+            when {
+                on == parental.isOn -> Unit
+                !on -> asked = R.string.to_unlock to { parental.lock(false) }
+                parental.hasCode -> parental.lock(true)
+                else -> create() // which turns it on
+            }
+        }
+    }
+    asked?.let { (reason, action) -> AskCode(reason, onAllowed = action, onDismiss = { asked = null }) }
+    if (isCreating) CreateCode(onDismiss = { isCreating = false })
 }
 
 @Composable
@@ -546,7 +587,7 @@ private fun Setting(@StringRes label: Int, @StringRes hint: Int? = null, isOwn: 
                 )
                 if (isOwn) {
                     Text(
-                        stringResource(if (LocalContext.current.isAnime) R.string.anime_name else R.string.app_name),
+                        stringResource(LocalContext.current.side.label),
                         Modifier.alignByBaseline(),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodySmall,

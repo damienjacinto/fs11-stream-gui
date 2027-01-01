@@ -25,14 +25,14 @@
     #tv.active { background: var(--accent); color: var(--on-accent); }
     #tvs {
       position: absolute; right: 1rem; bottom: 6.5rem; width: 20rem; max-width: calc(100% - 2rem); padding: 1rem; z-index: 1;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+      background: var(--surface); border: 1px solid color-mix(in srgb, var(--muted) 50%, transparent); border-radius: 8px;
     }
     #tv-note { margin-top: 0.5rem; color: var(--muted); }
     #tv-list button { display: block; width: 100%; margin-top: 0.5rem; text-align: left; }
     #tvs .row { justify-content: flex-end; margin-top: 1rem; }
     #next {
       position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26rem; max-width: calc(100% - 2rem); padding: 1.25rem; z-index: 1;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 8px; text-align: center;
+      background: var(--surface); border: 1px solid color-mix(in srgb, var(--muted) 50%, transparent); border-radius: 8px; text-align: center;
     }
     #next-name { margin: 0.5rem 0; font-size: 1.1rem; font-weight: 600; }
     #next-time { color: var(--muted); font-variant-numeric: tabular-nums; }

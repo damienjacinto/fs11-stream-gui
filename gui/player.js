@@ -688,6 +688,41 @@ setInterval(() => {
 }, 500);
 setInterval(() => { if (tv && isReady) window.app.controlTv("refresh"); }, REFRESH_EVERY);
 
+// The main window has controls for it too
+const TELL_EVERY = 250; // ms
+let told = "null";
+function tellTv() {
+  const state = tv && {
+    name: tv.name,
+    position,
+    length,
+    isReady,
+    isPaused: tv.isPaused,
+    volume: tv.volume,
+    isMuted: tv.isMuted,
+    next: $("next").hidden ? null : { title: $("next-name").textContent, time: $("next-time").textContent },
+  };
+  const text = JSON.stringify(state);
+  if (text === told) return;
+  told = text;
+  window.app.tell("tv", state);
+}
+setInterval(tellTv, TELL_EVERY);
+
+const REMOTE_ACTIONS = {
+  toggle: togglePlay,
+  jump,
+  goTo,
+  volume: setVolume,
+  mute: toggleMute,
+  next: () => { if (!$("next").hidden) playNext(); },
+};
+window.app.onRemote((action, value) => {
+  if (!tv) return; // back here meanwhile
+  REMOTE_ACTIONS[action](value);
+  tellTv();
+});
+
 function showFilm() {
   document.title = film.title;
   $("name").textContent = film.title;
@@ -698,7 +733,7 @@ function showFilm() {
 // --- Start -------------------------------------------------------------------
 (async () => {
   film = await window.app.film();
-  applyTheme(film.theme, film.isAnime);
+  applyTheme(film.theme, film.side);
   position = film.from;
   document.documentElement.lang = film.language;
   document.documentElement.classList.toggle("tv", film.isTv);

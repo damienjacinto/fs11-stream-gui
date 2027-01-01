@@ -4,8 +4,8 @@ Watch movies and TV series from [fs11.site](https://fs11.site) (French Stream), 
 [french-manga.net](https://french-manga.net) and [anime-sama.tv](https://anime-sama.tv), on a computer or on Android TV. Both apps have their own
 player: nothing else needs to be installed.
 
-Each app has two sides, **FS11 Stream** for the films and series and **FS11 Anime**, with colors of
-their own. Click the name of the app, at the top left, to go to the other side; it opens on the last one
+Each app has three sides, **Stream** for the films and series, **Anime** and **Children**, with colors of
+their own. Click the name at the top left to choose another side in a menu; the app opens on the last one
 used. The profiles are the same, but each side has its own favorites, *Watching* list, positions to
 resume, and display and playback settings.
 
@@ -25,6 +25,11 @@ npm start
 - **Anime**: a row for each source, French-Manga and Anime-Sama, sorted by newest or top
   rated and filtered by genre. *Settings* can turn one of the sources off. A click opens the seasons, the versions
   (VF/VOSTFR) and the episodes. VOSTFR starts with the French subtitles, when they are apart from the picture
+- **Children**: for now, made-up films and series that show what this side looks like; nothing
+  can be played until it has a site
+- **Parental code**: in the *Application* section of the settings, a 4-digit code and a lock keep the app on Children: going to
+  another side, changing profile and opening the settings ask for it each time. It is the same for all the
+  profiles, but only on this device. If it is forgotten, the answer to a question of yours removes it
 - **Search**: type to search the site of the side on screen. For the anime, it asks both sources and shows a row for
   each; when one does not answer, the other still shows its results
 - **Film and series info**: an option of *Settings* that shows 5 titles per row, and details of the
@@ -41,8 +46,8 @@ npm start
   series, each season is a favorite of its own; for Anime-Sama, the whole anime is. They are listed under *Favorites*, saved with the
   settings, and *Settings* can delete them all after a confirmation
 - **Play on TV**: a button of the video plays it on a TV with Chromecast, on the same network. The window
-  becomes its remote: pause, position, audio, subtitles, volume. The TV gets the video from the
-  computer, which must stay on
+  becomes its remote: pause, position, audio, subtitles, volume. A bar at the bottom of the main window also
+  has the main controls, to go on browsing meanwhile. The TV gets the video from the computer, which must stay on
 - **Keyboard / remote**: arrows move, Enter (OK) opens, Escape or Backspace goes back
 - **TV mode**: larger text, full screen, and videos open full screen (remembered at next start).
   F11 or Alt+Enter switches it on or off, Escape leaves it
@@ -51,7 +56,8 @@ npm start
   entering another domain replaces it (it is then no longer read at start). The anime side does the same
   with the domain that [french-manga.net](https://french-manga.net) leads to
 - **Themes**: the *Display* section of the settings has five themes for each side: Midnight, Graphite, Slate and
-  Sand for FS11 Stream; Jade, Sakura, Lavender and Sage for FS11 Anime; and Charcoal, a gray-black, for both. Each profile has its own, and the
+  Sand for Stream; Jade, Sakura, Lavender and Sage for Anime; Honey, Peach, Sky and Candy for Children; and
+  Charcoal, a gray-black, for all. Each profile has its own, and the
   windows of the videos follow it. The Android TV app has the same ones
 - **Profiles**: the round button at the top right switches to another profile or adds one, and
   *Settings* changes the name or the icon of the current one, or deletes it. The 20 icons are
@@ -61,7 +67,7 @@ npm start
   have it. Series follow the version chosen above the episodes
 - **Players**: films and series play from Vidzy, then from Uqload, VOE or Filemoon if that fails; anime from Vidzy, then
   Luluvid, or for Anime-Sama from Vidmoly, then VOE or Uqload. The *Playback*
-  section of the settings changes the order or turns one off. The *Player* section, common to both sides, can
+  section of the settings changes the order or turns one off. The *Player* section, common to all the sides, can
   keep the video windows above all the others, and minimize the app while a video plays
 - **Next episode**: at the end of an episode, a message offers the next one, or the first of the next
   season, and plays it after 10 seconds unless cancelled. The Android TV app does the same
@@ -94,6 +100,8 @@ Anime-Sama has no such lists: `gui/anime-sama.js` reads the seasons, the episode
 | `gui/main.js` | Main process: the windows, and the messages between them |
 | `gui/index.html` | Main window: lists, search, favorites, profiles, settings |
 | `gui/player.html`, `player.js` | Window of a video |
+| `gui/parental.js` | Rules of the parental code, as in `Parental.kt` of the Android TV app |
+| `gui/children.js` | The made-up titles of the Children side, as in `Examples.kt` of the Android TV app |
 | `gui/anime-sama.js` | Reads the lists, seasons and episodes of Anime-Sama |
 | `gui/source.js`, `relay.js`, `sound.js` | Find the video, relay it, choose its sound |
 | `gui/cast.js` | Finds the TVs and controls them |
@@ -107,7 +115,7 @@ Anime-Sama has no such lists: `gui/anime-sama.js` reads the seasons, the episode
 `android/` holds a native app for Android TV and Google TV (Android 8 or newer). It finds the
 videos itself and plays them with Media3. It has
 the lists, the search and the episodes, and plays videos from Vidzy, then from Uqload, VOE or
-Filemoon, or Luluvid for the anime, if that fails; those of Anime-Sama play from Vidmoly, then from VOE or Uqload. It has the same two sides: choose the name of the app, at the top left, to go to the other one.
+Filemoon, or Luluvid for the anime, if that fails; those of Anime-Sama play from Vidmoly, then from VOE or Uqload. It has the same three sides: choose the name at the top left to go to another one. The settings have the same parental code to keep it on Children.
 
 The films and series can be sorted by newest, top rated or most watched, with the row above the
 posters, and filtered by genre, or by country for the films. The anime and

@@ -19,19 +19,17 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
     private val settings get() = app.settings // of the current profile
     private val orders = mutableStateMapOf<Category, Order>()
     private val filters = mutableStateMapOf<Category, Filter>()
-    private val listsOrder = mutableMapOf<Boolean, Order>() // the default one when those of each side were made
-    private val categories get() = Category.entries.filter { it.isAnime == app.isAnime }
-    private var shownSide: Boolean? = null
+    private val listsOrder = mutableMapOf<Side, Order>() // the default one when those of each side were made
+    private val categories get() = Category.entries.filter { it.side == app.side }
+    private var shownSide: Side? = null
     private var lists by mutableStateOf(emptyMap<Category, TitleList>())
 
     private fun newList(category: Category): TitleList {
         val order = order(category)
         val filter = filter(category)
         val label = listOfNotNull(category, filter).joinToString(" ")
-        return TitleList("$label by $order", viewModelScope, catalog(category)) { page -> titles(category, filter, order, page) }
+        return TitleList("$label by $order", viewModelScope, app.catalog(category)) { page -> titles(category, filter, order, page) }
     }
-
-    private fun catalog(category: Category) = app.catalog(category == Category.ANIME_SAMA)
 
     fun list(category: Category): TitleList = lists.getValue(category)
 
@@ -78,15 +76,15 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
 
     /** The user is now on this side of the app: its lists may have to change, and the search starts over. */
     fun showSide() {
-        if (listsOrder[app.isAnime] != settings.defaultOrder) reloadLists()
-        if (shownSide == app.isAnime) return
-        shownSide = app.isAnime
+        if (listsOrder[app.side] != settings.defaultOrder) reloadLists()
+        if (shownSide == app.side) return
+        shownSide = app.side
         query.clearText()
         search()
     }
 
     private fun reloadLists() {
-        listsOrder[app.isAnime] = settings.defaultOrder
+        listsOrder[app.side] = settings.defaultOrder
         for (category in categories) lists[category]?.cancel()
         lists = lists + categories.associateWith(::newList)
     }
@@ -115,14 +113,18 @@ class BrowseViewModel(application: Application) : AndroidViewModel(application) 
     /** Search for [query] now. */
     fun search() {
         val wanted = query.text.trim().toString()
-        val sources = if (app.isAnime) settings.sources else listOf(Category.FILMS)
+        val sources = when (app.side) {
+            Side.STREAM -> listOf(Category.FILMS)
+            Side.ANIME -> settings.sources
+            Side.CHILDREN -> listOf(Category.CHILDREN_FILMS)
+        }
         val search = wanted to sources
         if (search == searched) return
         searched = search
         results?.values?.forEach(TitleList::cancel)
         results = if (wanted.length < MIN_LENGTH) null else {
             sources.associateWith { source ->
-                TitleList("Search $source", viewModelScope, catalog(source)) { page -> search(wanted, page) }.also { it.loadMore() }
+                TitleList("Search $source", viewModelScope, app.catalog(source)) { page -> search(wanted, page) }.also { it.loadMore() }
             }
         }
     }
