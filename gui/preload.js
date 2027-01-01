@@ -14,5 +14,6 @@ contextBridge.exposeInMainWorld("app", {
   onTv: (listener) => ipcRenderer.on("tv", (event, name, details) => listener(name, details)),
   onNext: (listener) => ipcRenderer.on("next", (event, title) => listener(title)),
   onFilm: (listener) => ipcRenderer.on("film", (event, film) => listener(film)),
+  onRemote: (listener) => ipcRenderer.on("remote", (event, action, value) => listener(action, value)),
   onFavorite: (listener) => ipcRenderer.on("favorite", (event, isFavorite) => listener(isFavorite)),
 });

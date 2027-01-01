@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="switch_app">Passer de FS11 Stream à FS11 Anime, ou l\'inverse</string>
+    <string name="switch_app">Aller à un autre côté de l\'application</string>
+    <string name="side_children">Enfants</string>
+    <string name="search_children_hint">Rechercher un dessin animé…</string>
+    <string name="example_only">C\'est un exemple : il n\'y a pas encore de vidéo.</string>
+    <string name="theme_honey">Miel</string>
+    <string name="theme_peach">Pêche</string>
+    <string name="theme_sky">Ciel</string>
+    <string name="theme_candy">Bonbon</string>
     <string name="search_anime_hint">Rechercher un anime…</string>
     <string name="films">Films</string>
     <string name="series">Séries</string>
@@ -210,4 +217,39 @@
     <string name="country_turkish">Turc</string>
     <string name="country_arabic">Arabe</string>
     <string name="reset_filter">Réinitialiser</string>
+
+    <string name="parental_code">Code parental</string>
+    <string name="parental_code_hint">4 chiffres, les mêmes pour tous les profils. Une question que tu choisis le supprime si tu l\'oublies.</string>
+    <string name="parental_lock">Verrouillage parental</string>
+    <string name="parental_lock_hint">Garde l\'application sur Enfants : en sortir, changer de profil et ouvrir les paramètres demandent le code. Désactivé, le code est conservé.</string>
+    <string name="create_code">Créer un code</string>
+    <string name="change_code">Changer le code</string>
+    <string name="to_stream">Pour aller sur Stream</string>
+    <string name="to_anime">Pour aller sur Anime</string>
+    <string name="to_change_profile">Pour changer de profil</string>
+    <string name="to_settings">Pour ouvrir les paramètres</string>
+    <string name="to_change_code">Le code actuel, pour le changer</string>
+    <string name="to_unlock">Pour désactiver le verrouillage</string>
+    <string name="wrong_code">Mauvais code</string>
+    <string name="too_many_tries">Trop d\'essais. Attends %1$s s</string>
+    <string name="forgotten_code">Code oublié ?</string>
+    <string name="forgotten_help">La bonne réponse supprime le code.</string>
+    <string name="your_answer">Ta réponse</string>
+    <string name="wrong_answer">Mauvaise réponse</string>
+    <string name="remove_the_code">Supprimer le code</string>
+    <string name="new_code">Nouveau code</string>
+    <string name="new_code_help">Choisis 4 chiffres</string>
+    <string name="repeat_code">Encore une fois</string>
+    <string name="repeat_code_help">Tape le même code</string>
+    <string name="codes_differ">Les deux codes étaient différents. Recommence.</string>
+    <string name="if_forgotten">Si tu oublies le code</string>
+    <string name="if_forgotten_help">Choisis une question à laquelle ton enfant ne sait pas répondre : tout le monde peut la voir.</string>
+    <string name="your_question">Ta question</string>
+    <string name="its_answer">Sa réponse</string>
+    <string name="both_needed">Il faut une question et une réponse.</string>
+    <string name="delete_digit">Effacer le dernier chiffre</string>
+    <string name="settings_locked">Les paramètres demandent le code parental.</string>
+    <string name="type_code">Taper le code</string>
+    <string name="locked">Verrouillé</string>
+    <string name="save">Enregistrer</string>
 </resources>

@@ -199,7 +199,13 @@ class PlayerActivity : ComponentActivity() {
     private fun showTheme() {
         val theme = settings.theme
         timeView.setBackgroundColor(theme.surface.copy(alpha = 0.8f).toArgb())
-        nextView.setBackgroundColor(theme.surface.copy(alpha = 0.94f).toArgb())
+        // As the other pop-ups
+        nextView.background = GradientDrawable().apply {
+            val density = resources.displayMetrics.density
+            setColor(theme.surface.copy(alpha = 0.94f).toArgb())
+            setStroke((2 * density).toInt(), theme.muted.copy(alpha = POPUP_BORDER).toArgb())
+            cornerRadius = 12 * density
+        }
         findViewById<TextView>(R.id.next_time).setTextColor(theme.muted.toArgb())
         val focused = intArrayOf(android.R.attr.state_focused)
         fun shape(color: Int) = GradientDrawable().apply {
@@ -232,6 +238,11 @@ class PlayerActivity : ComponentActivity() {
 
     private fun load() {
         loading?.cancel()
+        if (title.isExample) {
+            showMessage(getString(R.string.example_only))
+            watching.add(title, version, episode.takeIf { version != null }) // to see what Watching looks like
+            return
+        }
         showMessage(getString(R.string.loading))
         loading = scope.launch {
             val site = catalogOf(title).get()

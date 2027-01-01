@@ -69,7 +69,7 @@ fun SeriesScreen(model: SeriesViewModel, onPlay: (season: Title, version: Versio
     ) {
         Column(Modifier.width(200.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AsyncImage(
-                model = season.poster,
+                model = season.image,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

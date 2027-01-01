@@ -1,4 +1,4 @@
-// The themes of the app: five for each of its two sides, the first one being the
+// The themes of the app: five for each of its sides, the first one being the
 // default. The Android TV app has the same ones, in Theme.kt.
 "use strict";
 
@@ -17,24 +17,29 @@ const THEMES = {
     sage: { background: "#232825", surface: "#2e3531", panel: "#282e2b", line: "#45524b", accent: "#a9c7b0", onAccent: "#1d2a22", muted: "#a7b3ab" },
     charcoal: { background: "#121212", surface: "#1e1e1e", panel: "#181818", line: "#333333", accent: "#2dd4a7", onAccent: "#06231c", muted: "#aaaaaa" },
   },
+  children: {
+    honey: { background: "#221b0f", surface: "#2e2516", panel: "#282012", line: "#54431f", accent: "#ffc24b", onAccent: "#2e2208", muted: "#c2b48f" },
+    peach: { background: "#2b2320", surface: "#372d29", panel: "#312825", line: "#57463f", accent: "#e8b59a", onAccent: "#38231a", muted: "#bfaca3" },
+    sky: { background: "#1f272c", surface: "#29343a", panel: "#242e33", line: "#40525c", accent: "#9fcbe0", onAccent: "#17282f", muted: "#a6b6be" },
+    candy: { background: "#2a232b", surface: "#362d37", panel: "#302831", line: "#544556", accent: "#d8aed6", onAccent: "#321f31", muted: "#bbabba" },
+    charcoal: { background: "#121212", surface: "#1e1e1e", panel: "#181818", line: "#333333", accent: "#ffc24b", onAccent: "#2e2208", muted: "#aaaaaa" },
+  },
 };
 
-const sideOf = (isAnime) => (isAnime ? "anime" : "stream");
-
 // The name of a theme of this side: the one saved or, if there is none, the default
-function themeName(saved, isAnime) {
-  const themes = THEMES[sideOf(isAnime)];
+function themeName(saved, side) {
+  const themes = THEMES[side];
   return Object.hasOwn(themes, saved) ? saved : Object.keys(themes)[0];
 }
 
 // Give an element the colors of a theme, as the CSS variables --background, --on-accent…
-function colorWith(element, name, isAnime) {
-  for (const [key, color] of Object.entries(THEMES[sideOf(isAnime)][themeName(name, isAnime)])) {
+function colorWith(element, name, side) {
+  for (const [key, color] of Object.entries(THEMES[side][themeName(name, side)])) {
     element.style.setProperty(`--${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`, color);
   }
 }
 
 // The same for the whole page
-const applyTheme = (name, isAnime) => colorWith(document.documentElement, name, isAnime);
+const applyTheme = (name, side) => colorWith(document.documentElement, name, side);
 
 if (typeof module !== "undefined") module.exports = { THEMES, themeName, applyTheme, colorWith };
